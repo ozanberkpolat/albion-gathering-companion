@@ -198,16 +198,33 @@ struct WindowGrabber: NSViewRepresentable {
 /// does on a title bar: the window fills the screen on the same desktop, and a second
 /// double-click brings back its size (not a separate full-screen space; that
 /// stays on the sidebar button and Ctrl-Cmd-F). Installed once for the app's life; only our
-/// window (it opted into full screen) is touched.
+/// window (it opted into full screen) is touched. NSWindow.zoom is not used: for a SwiftUI
+/// window it zooms to the content's ideal size, which here is the size it already has, so
+/// nothing moved (owner, 2026-11-28). The frame is set by hand instead.
 enum TopDoubleClick {
     private static var monitor: Any?
+    private static var saved: NSRect?
     static func install() {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { e in
+            // ponytail: one log line per double-click so a "still does nothing" can be checked with `log show --predicate 'process == "AlbionCompanion"' --last 10m | grep TopDoubleClick`
+            if e.clickCount == 2, let w = e.window { NSLog("TopDoubleClick y=%.0f h=%.0f fs=%d", e.locationInWindow.y, w.frame.height, w.collectionBehavior.contains(.fullScreenPrimary) ? 1 : 0) }
             guard e.clickCount == 2, let w = e.window, w.collectionBehavior.contains(.fullScreenPrimary),
                   !w.styleMask.contains(.fullScreen), e.locationInWindow.y > w.frame.height - 36 else { return e }
-            w.zoom(nil)
+            toggle(w)
             return nil
+        }
+    }
+
+    static func toggle(_ w: NSWindow) {
+        guard let screen = w.screen?.visibleFrame else { return }
+        let filled = abs(w.frame.width - screen.width) < 4 && abs(w.frame.height - screen.height) < 4
+        if filled, let s = saved {
+            w.setFrame(s, display: true, animate: true)
+            saved = nil
+        } else {
+            saved = w.frame
+            w.setFrame(screen, display: true, animate: true)
         }
     }
 }

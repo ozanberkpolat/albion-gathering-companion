@@ -140,11 +140,11 @@ struct GuidePane: View {
     /// needs and brings, per tier of your resource. The highest tier your wallet covers is
     /// "you are here".
     private func ladder(_ rungs: [GameView.Rung]) -> some View {
-        let wallet = view.today?.silver ?? 0
+        let wallet = knownWallet(view)
         let here = rungs.filter { $0.capital <= wallet && $0.gain > 0 }.last?.tier
         return VStack(alignment: .leading, spacing: 8) {
             SectionTitle(text: "Refining ladder (30,000 focus)")
-                .help("Buy the raw where cheapest, refine with focus in \(view.advice?.bonus_city ?? "the bonus city"), sell where it pays most; fees and teleports included. Live prices. Your wallet: \(compact(wallet)); open sell orders are not counted.")
+                .help("Buy the raw in \(view.advice?.bonus_city ?? "the bonus city"), refine with focus there, sell there; fees included. Live prices. Your wallet: \(compact(wallet)) (last seen); open sell orders are not counted.")
             Card {
                 ForEach(rungs, id: \.self) { r in
                     Row {
@@ -170,7 +170,7 @@ struct GuidePane: View {
 
     /// The best rung your wallet affords, as three steps in the bonus city.
     @ViewBuilder private var focusPlan: some View {
-        let wallet = view.today?.silver ?? 0
+        let wallet = knownWallet(view)
         if let a = view.advice, let r = a.ladder.filter({ $0.capital <= wallet && $0.gain > 0 }).max(by: { $0.gain < $1.gain }) {
             let p = Profile.current
             VStack(alignment: .leading, spacing: 8) {
@@ -241,4 +241,11 @@ struct GuidePane: View {
             }
         }
     }
+}
+
+/// The wallet as last seen. A new session knows it only after the first silver change, so the
+/// last known value is kept across sessions; without it every ladder rung looked unaffordable.
+@MainActor func knownWallet(_ v: GameView) -> Int {
+    if let s = v.today?.silver { UserDefaults.standard.set(s, forKey: "lastWallet"); return s }
+    return UserDefaults.standard.integer(forKey: "lastWallet")
 }

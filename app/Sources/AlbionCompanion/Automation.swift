@@ -42,7 +42,7 @@ final class Automation {
     /// Once a day: what today's focus is best spent on.
     private func check(_ v: GameView) {
         let d = UserDefaults.standard
-        let wallet = v.today?.silver ?? 0
+        let wallet = knownWallet(v)
         if d.bool(forKey: "focusNote"), v.premium_info?.active == true, let a = v.advice,
            let r = a.ladder.filter({ $0.capital <= wallet && $0.gain > 0 }).max(by: { $0.gain < $1.gain }) {
             let today = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
