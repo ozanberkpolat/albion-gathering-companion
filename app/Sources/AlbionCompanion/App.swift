@@ -9,6 +9,7 @@ struct AlbionCompanionApp: App {
         Task { @MainActor in
             Agent.shared.start()
             Automation.shared.start()
+            Updater.shared.start()
         }
     }
 

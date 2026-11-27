@@ -80,6 +80,10 @@ struct SettingsView: View {
                 Toggle("Open this window when Albion starts", isOn: $openWithAlbion)
                 Toggle("Daily focus notification", isOn: $focusNote)
             }
+            Section("About") {
+                LabeledContent("Version", value: Updater.shared.current)
+                Button("Check for updates") { Updater.shared.check() }
+            }
             Section("Advanced") {
                 LabeledContent("Teleport fee multiplier") {
                     TextField("1.156", value: $teleportG, format: .number.precision(.fractionLength(0...4)))

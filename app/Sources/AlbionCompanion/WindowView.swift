@@ -27,6 +27,7 @@ enum WindowSection: String, CaseIterable, Identifiable {
 
 struct WindowView: View {
     @EnvironmentObject var agent: Agent
+    @ObservedObject private var updater = Updater.shared
     @AppStorage("section") private var section: WindowSection = .today
     @State private var window: NSWindow?
     static let shown: [WindowSection] = [.today, .zone, .earnings, .guide]
@@ -58,6 +59,19 @@ struct WindowView: View {
                 navButton(s).keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
             }
             Spacer()
+            if let v = updater.available {
+                Button { updater.update() } label: {
+                    Label("Update to \(v)", systemImage: "arrow.down.circle.fill")
+                        .font(.callout.weight(.semibold)).foregroundStyle(Theme.A.trim)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(Theme.A.frameSel, in: RoundedRectangle(cornerRadius: 6))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.A.trim.opacity(0.6)))
+                }
+                .buttonStyle(.plain)
+                .help("Opens Terminal and runs the installer: downloads, builds and reinstalls the app.")
+                .padding(.bottom, 6)
+            }
             status
             navButton(.settings).keyboardShortcut(",", modifiers: .command)
             Button { window?.toggleFullScreen(nil) } label: {

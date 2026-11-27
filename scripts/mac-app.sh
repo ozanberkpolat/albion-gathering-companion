@@ -10,6 +10,11 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/data"
 cp app/.build/release/AlbionCompanion "$APP/Contents/MacOS/"
 cp app/Info.plist "$APP/Contents/"
+# version from VERSION (the update check compares it with the repo's); build stamp for "updated"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $(cat VERSION)" "$APP/Contents/Info.plist" 2>/dev/null \
+  || /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $(cat VERSION)" "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(date +%Y%m%d%H%M)" "$APP/Contents/Info.plist" 2>/dev/null \
+  || /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $(date +%Y%m%d%H%M)" "$APP/Contents/Info.plist"
 cp target/release/albion-agent "$APP/Contents/Resources/"
 cp data/items.txt data/world.txt data/zones.tsv data/recipes.tsv data/links.tsv data/trade.tsv data/guide.json "$APP/Contents/Resources/data/"
 mkdir -p "$APP/Contents/Resources/fonts" && cp app/fonts/* "$APP/Contents/Resources/fonts/"

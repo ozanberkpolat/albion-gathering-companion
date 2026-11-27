@@ -35,6 +35,11 @@ echo "Fetching game data…"
 sh scripts/fetch-data.sh
 echo "Building the app (a few minutes the first time)…"
 sh scripts/mac-app.sh
-echo "Installing the capture helper (reads only the game's UDP port 5056; needs your password):"
-sudo sh scripts/install-capture.sh </dev/tty
+# the root helper only when it is missing or its source changed (no password otherwise)
+STAMP="/Library/Application Support/AlbionCompanion/source.sha"
+NOW=$(cat src/capture.rs src/bin/albion-capture.rs | shasum | cut -d' ' -f1)
+if [ ! -f "$STAMP" ] || [ "$(cat "$STAMP")" != "$NOW" ]; then
+  echo "Installing the capture helper (reads only the game's UDP port 5056; needs your password):"
+  sudo sh scripts/install-capture.sh </dev/tty
+fi
 echo "Done. Start Albion and change map once."
