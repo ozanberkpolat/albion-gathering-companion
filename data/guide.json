@@ -1,0 +1,383 @@
+{
+ "updated": "2026-11-27",
+ "methods": [
+  {
+   "id": "use-daily-focus",
+   "name": "Spend your daily Focus every day",
+   "category": "refining",
+   "steps": [
+    "Spend all 10,000 daily Focus on refining (it accumulates, but has a cap).",
+    "Use what is in your bag first; if that is not enough, the Guide page shows what to buy.",
+    "Enter your specialization Focus discount in Settings › Plan so the plan is accurate."
+   ],
+   "premium": true,
+   "min_tier": null,
+   "zone": "city",
+   "solo": true,
+   "silver": "unknown",
+   "fame": null,
+   "risk": "None.",
+   "meta": "Premium's biggest value; no Focus once Premium ends.",
+   "fit": "high",
+   "why": "You have Premium; unused Focus is wasted silver.",
+   "sources": [
+    {
+     "title": "albionmarket.gg refining cities",
+     "url": "https://albionmarket.gg/guides/best-refining-city-setup",
+     "date": "2026-07-09"
+    },
+    {
+     "title": "AFM refining calculator",
+     "url": "https://albionfreemarket.com/articles/view/albion-online-crafting-refining-calculator-tutorial",
+     "date": "undated"
+    }
+   ]
+  },
+  {
+   "id": "gather-t4-t5",
+   "name": "Gather T4/T5 of your resource",
+   "category": "gathering",
+   "steps": [
+    "Use gatherer gear, a sickle and food (Pork Pie +15% yield, source pecsandbox).",
+    "Set up a 25-35 minute loop of 6-8 zones in a yellow zone.",
+    "If you can gather one tier higher, pick it: T5 usually sells for 3 to 4 times T4."
+   ],
+   "premium": false,
+   "min_tier": 4,
+   "zone": "yellow",
+   "solo": true,
+   "silver": "50-120k/h (author estimate, 2025)",
+   "fame": null,
+   "risk": "Low in blue/yellow; flagged players can attack in yellow but there is no full loot.",
+   "meta": "Premium raises gathering yield by 50%. Price varies a lot by source and tier; the app's Zone tab shows the real price.",
+   "fit": "high",
+   "why": "The core loop: a tier up is usually worth 2 to 4 times as much, so gather the highest tier you can.",
+   "sources": [
+    {
+     "title": "Stone farming blog",
+     "url": "https://haplogamingchef.blogspot.com/2025/11/albion-online-stone-farming-guide-highest-silver-per-hour-best-routes.html",
+     "date": "2025-11-12"
+    },
+    {
+     "title": "AFM beginner guide",
+     "url": "https://albionfreemarket.com/articles/view/how-to-make-silver-fast-in-albion-online-as-a-beginner-2025-guide",
+     "date": "2026-11-03"
+    },
+    {
+     "title": "pecsandbox silver guide",
+     "url": "https://pecsandbox.com/albion-silver-farming-guide-best-methods-strategies/",
+     "date": "2026-10-15"
+    }
+   ]
+  },
+  {
+   "id": "sell-refined-not-raw",
+   "name": "Sell refined, not raw (when there is margin)",
+   "category": "market",
+   "steps": [
+    "For each batch, compare the raw price, the Cloth price, the station fee, 4% tax and the 2.5% listing fee.",
+    "The app's bag suggestion does this for you; sell raw only when the Cloth margin is negative."
+   ],
+   "premium": false,
+   "min_tier": null,
+   "zone": "city",
+   "solo": true,
+   "silver": "unknown",
+   "fame": null,
+   "risk": "None.",
+   "meta": "Refining with Focus in a bonus city usually beats selling raw; at some tiers it does not, if lower-tier Cloth is expensive.",
+   "fit": "high",
+   "why": "The bag suggestion already calculates it; just keep the rule in mind.",
+   "sources": [
+    {
+     "title": "albionmarket.gg refining cities",
+     "url": "https://albionmarket.gg/guides/best-refining-city-setup",
+     "date": "2026-07-09"
+    },
+    {
+     "title": "Stone farming blog",
+     "url": "https://haplogamingchef.blogspot.com/2025/11/albion-online-stone-farming-guide-highest-silver-per-hour-best-routes.html",
+     "date": "2025-11-12"
+    }
+   ]
+  },
+  {
+   "id": "solo-dungeons",
+   "name": "Solo dungeons",
+   "category": "pve",
+   "steps": [
+    "Enter random solo dungeons with cheap gear.",
+    "Sell the loot and silver; spend the fame on specialization."
+   ],
+   "premium": false,
+   "min_tier": 4,
+   "zone": "yellow",
+   "solo": true,
+   "silver": "unknown",
+   "fame": "your measurement ~58k/h",
+   "risk": "Low.",
+   "meta": "Source: less efficient than black zone mobs, but safe.",
+   "fit": "high",
+   "why": "Your best fame source: ~3 times the open world.",
+   "sources": [
+    {
+     "title": "heaven-guardian fame guide",
+     "url": "https://heaven-guardian.com/albion-online-fame-farming-guide/",
+     "date": "2026-11-23"
+    }
+   ]
+  },
+  {
+   "id": "yellow-mob-farming",
+   "name": "Killing mobs in yellow zones",
+   "category": "pve",
+   "steps": [
+    "Kill mobs in a yellow zone and sell the loot."
+   ],
+   "premium": false,
+   "min_tier": 4,
+   "zone": "yellow",
+   "solo": true,
+   "silver": "unknown",
+   "fame": "your measurement ~21k/h",
+   "risk": "Low.",
+   "meta": "Source: yellow zones give low fame efficiency, safe training.",
+   "fit": "low",
+   "why": "Solo dungeons give you ~3 times the fame; killing whatever gets in your way while gathering is enough.",
+   "sources": [
+    {
+     "title": "heaven-guardian fame guide",
+     "url": "https://heaven-guardian.com/albion-online-fame-farming-guide/",
+     "date": "2026-11-23"
+    }
+   ]
+  },
+  {
+   "id": "ancient-lands-yellow-portal",
+   "name": "Ancient Lands via a yellow zone portal",
+   "category": "pve",
+   "steps": [
+    "Enter through the small portal in a yellow zone (do not take the red/black entrances).",
+    "Kill the mobs and collect the chests.",
+    "Verify in game that the entrance is partial loot."
+   ],
+   "premium": false,
+   "min_tier": 5,
+   "zone": "yellow",
+   "solo": true,
+   "silver": "unknown",
+   "fame": null,
+   "risk": "Per the source, yellow entrances are partial loot; verify in game.",
+   "meta": "2026-10-12 patch: portals every ~15.5 minutes (was 45), fame and loot down 30%, mobs 10-20% weaker.",
+   "fit": "medium",
+   "why": "No data; worth one trial run.",
+   "sources": [
+    {
+     "title": "Dragonfire Patch 3 notes",
+     "url": "https://patchbot.io/games/albion-online/articles/1751-dragonfire-patch-3",
+     "date": "2026-10-12"
+    }
+   ]
+  },
+  {
+   "id": "island-farm",
+   "name": "Island farm",
+   "category": "island",
+   "steps": [
+    "Plant crops or herbs on the island and feed animals.",
+    "Pick the best daily profit with the AFM farming calculator.",
+    "Harvest every day; Premium raises farm yield by 100%."
+   ],
+   "premium": true,
+   "min_tier": null,
+   "zone": "island",
+   "solo": true,
+   "silver": "per the AFM calculator (live price)",
+   "fame": null,
+   "risk": "None, passive.",
+   "meta": "The only method that earns while you are away. An island needs Premium.",
+   "fit": "high",
+   "why": "You have an island and Premium; a few minutes a day. The island's refining station gives 0% return: the island is for farming and animals, not refining.",
+   "sources": [
+    {
+     "title": "AFM farming calculator",
+     "url": "https://albionfreemarket.com/farming",
+     "date": "current"
+    },
+    {
+     "title": "AFM beginner guide",
+     "url": "https://albionfreemarket.com/articles/view/how-to-make-silver-fast-in-albion-online-as-a-beginner-2025-guide",
+     "date": "2026-11-03"
+    }
+   ]
+  },
+  {
+   "id": "laborers",
+   "name": "Laborers and journals",
+   "category": "island",
+   "steps": [
+    "Fill the journals that fill up anyway from what you already do (gathering).",
+    "Give them to a suitable laborer and collect after ~22 hours.",
+    "Try one laborer first; check the estimated return in the laborer window."
+   ],
+   "premium": false,
+   "min_tier": null,
+   "zone": "island",
+   "solo": true,
+   "silver": "unknown",
+   "fame": null,
+   "risk": "None.",
+   "meta": "A higher-tier journal is not always more profitable: subtract the full journal cost and house upkeep.",
+   "fit": "medium",
+   "why": "Free while you gather; the return depends on the laborer and prices.",
+   "sources": [
+    {
+     "title": "heaven-guardian laborers",
+     "url": "https://heaven-guardian.com/albion-online-laborers-guide/",
+     "date": "undated"
+    }
+   ]
+  },
+  {
+   "id": "faction-warfare-yellow",
+   "name": "Faction Warfare (yellow)",
+   "category": "other",
+   "steps": [
+    "Flag up for the faction and earn points from captures and kills.",
+    "Spend the points on hearts, armor or mounts and sell them."
+   ],
+   "premium": false,
+   "min_tier": null,
+   "zone": "yellow",
+   "solo": true,
+   "silver": "unknown",
+   "fame": null,
+   "risk": "PvP while flagged.",
+   "meta": "2026-02 Realm Divided Part II: Faction Battle Standards added.",
+   "fit": "low",
+   "why": "You do not want PvP; it does not fit your play style.",
+   "sources": [
+    {
+     "title": "pecsandbox silver guide",
+     "url": "https://pecsandbox.com/albion-silver-farming-guide-best-methods-strategies/",
+     "date": "2026-10-15"
+    }
+   ]
+  },
+  {
+   "id": "focus-crafting",
+   "name": "Crafting items with Focus",
+   "category": "crafting",
+   "steps": [
+    "Pick an item family (e.g. T4 cloth armor) and check the margin with the calculator.",
+    "Craft with Focus in a suitable city and sell."
+   ],
+   "premium": true,
+   "min_tier": 4,
+   "zone": "city",
+   "solo": true,
+   "silver": "unknown",
+   "fame": null,
+   "risk": "Market risk.",
+   "meta": "A strong income stream once specialization passes 50 (claim not verified in the source).",
+   "fit": "medium",
+   "why": "You can use your own Cloth, but your crafting specialization is unknown.",
+   "sources": [
+    {
+     "title": "pecsandbox silver guide",
+     "url": "https://pecsandbox.com/albion-silver-farming-guide-best-methods-strategies/",
+     "date": "2026-10-15"
+    },
+    {
+     "title": "AFM beginner guide",
+     "url": "https://albionfreemarket.com/articles/view/how-to-make-silver-fast-in-albion-online-as-a-beginner-2025-guide",
+     "date": "2026-11-03"
+    }
+   ]
+  },
+  {
+   "id": "group-dungeons-blue-yellow",
+   "name": "Group dungeons (T5-T6)",
+   "category": "pve",
+   "steps": [
+    "Join blue/yellow group dungeons as a tank or healer."
+   ],
+   "premium": false,
+   "min_tier": 5,
+   "zone": "yellow",
+   "solo": false,
+   "silver": "unknown",
+   "fame": null,
+   "risk": "Low.",
+   "meta": "AFM: the best silver is in T5-T6 zones.",
+   "fit": "medium",
+   "why": "Needs a group.",
+   "sources": [
+    {
+     "title": "AFM beginner guide",
+     "url": "https://albionfreemarket.com/articles/view/how-to-make-silver-fast-in-albion-online-as-a-beginner-2025-guide",
+     "date": "2026-11-03"
+    }
+   ]
+  },
+  {
+   "id": "mists-solo",
+   "name": "Mists",
+   "category": "pve",
+   "steps": [
+    "Mobs and chests in the Mists; Knightfall Abbey entrances."
+   ],
+   "premium": false,
+   "min_tier": 5,
+   "zone": "any",
+   "solo": true,
+   "silver": "unknown",
+   "fame": null,
+   "risk": "Other players are present; zone rules vary.",
+   "meta": "No reliable source found.",
+   "fit": "low",
+   "why": "No verified information; dungeons are better for you.",
+   "sources": [
+    {
+     "title": "heaven-guardian fame guide",
+     "url": "https://heaven-guardian.com/albion-online-fame-farming-guide/",
+     "date": "2026-11-23"
+    }
+   ]
+  }
+ ],
+ "tactics": [
+  {
+   "text": "Spend all your daily Focus before Premium runs out.",
+   "source": "https://albionmarket.gg/guides/best-refining-city-setup"
+  },
+  {
+   "text": "Check the daily bonus: it adds +0.10 (silver day) or +0.20 (gold day) to the marked refining/crafting category; time your refining to that day.",
+   "source": "https://albionmarket.gg/guides/best-refining-city-setup"
+  },
+  {
+   "text": "Count the fees, not just the spread: 4% tax with Premium (8% without), 2.5% listing fee, station fee.",
+   "source": "https://albionmarket.gg/guides/best-refining-city-setup"
+  },
+  {
+   "text": "A sell order earns more but can be undercut; selling instantly to a buy order earns less but is immediate. Split large sales.",
+   "source": "https://haplogamingchef.blogspot.com/2025/11/albion-online-stone-farming-guide-highest-silver-per-hour-best-routes.html"
+  },
+  {
+   "text": "Check the age of the price data; verify in game before a big batch.",
+   "source": null
+  },
+  {
+   "text": "Teleporting raw resources is expensive: T4 costs ~180 silver per unit per distance, often more than it is worth. Gather nearby and carry it on foot.",
+   "source": null
+  },
+  {
+   "text": "Keep gear cheap and leave ~1M silver for a spare set.",
+   "source": "https://albionfreemarket.com/articles/view/how-to-make-silver-fast-in-albion-online-as-a-beginner-2025-guide"
+  },
+  {
+   "text": "Put your specialization into your resource's harvester line: refining return is independent of specialization, while the gathering line raises yield and tool tier. (Inferred from sources, no direct source.)",
+   "source": "https://albionmarket.gg/guides/best-refining-city-setup"
+  }
+ ]
+}

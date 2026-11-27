@@ -1,0 +1,223 @@
+import SwiftUI
+
+/// The app window, the only surface since 2026-11-27 (menu bar panel and overlay removed):
+/// sidebar with four sections and Settings.
+enum WindowSection: String, CaseIterable, Identifiable {
+    case today, zone, earnings, guide, settings
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .today: "Today"
+        case .zone: "Zone"
+        case .earnings: "Earnings"
+        case .guide: "Guide"
+        case .settings: "Settings"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .today: "sun.max"
+        case .zone: "map"
+        case .earnings: "chart.line.uptrend.xyaxis"
+        case .guide: "book"
+        case .settings: "gearshape"
+        }
+    }
+}
+
+struct WindowView: View {
+    @EnvironmentObject var agent: Agent
+    @AppStorage("section") private var section: WindowSection = .today
+    @State private var window: NSWindow?
+    static let shown: [WindowSection] = [.today, .zone, .earnings, .guide]
+
+    var body: some View {
+        HStack(spacing: 0) {
+            sidebar
+            // the sidebar draws its own gold trim edge
+            detail
+        }
+        .background(Theme.A.bg)
+        .foregroundStyle(Theme.A.ink)
+        .tint(Theme.A.accent)
+        .preferredColorScheme(.light)
+        .background(WindowGrabber { w in
+            // the window is made while the app is an accessory (LSUIElement): macOS then leaves
+            // it out of full screen, so the green button only zooms. Opt it in.
+            w.collectionBehavior.insert(.fullScreenPrimary)
+            window = w
+            TopDoubleClick.install()
+        })
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Gathering Companion").font(Theme.A.title(16)).foregroundStyle(Theme.A.trim)
+                .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 16)
+            ForEach(Array(Self.shown.enumerated()), id: \.element) { i, s in
+                navButton(s).keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
+            }
+            Spacer()
+            status
+            navButton(.settings).keyboardShortcut(",", modifiers: .command)
+            Button { window?.toggleFullScreen(nil) } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 18)
+                    Text("Full screen")
+                    Spacer()
+                    Text("⌃⌘F").font(.caption).foregroundStyle(Theme.A.frameMuted.opacity(0.7))
+                }
+                .foregroundStyle(Theme.A.frameMuted)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut("f", modifiers: [.control, .command])
+        }
+        .padding(.horizontal, 10).padding(.vertical, 12)
+        .frame(width: 200)
+        .frame(maxHeight: .infinity)
+        .background(Theme.A.sidebar)
+        .overlay(alignment: .trailing) { Rectangle().fill(Theme.A.trim.opacity(0.5)).frame(width: 1) }
+    }
+
+    private func navButton(_ s: WindowSection) -> some View {
+        Button { section = s } label: {
+            HStack(spacing: 10) {
+                Image(systemName: s.icon).frame(width: 18)
+                Text(s.title)
+                Spacer()
+            }
+            .fontWeight(section == s ? .semibold : .regular)
+            .foregroundStyle(section == s ? Theme.A.trim : Theme.A.frameInk)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(section == s ? Theme.A.frameSel : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(section == s ? Theme.A.trim.opacity(0.5) : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Capture state, the one thing a user must know when nothing shows up.
+    private var status: some View {
+        let live = agent.view?.capture == "live" || agent.view?.capture == "replay"
+        return HStack(spacing: 6) {
+            Circle().fill(live ? Theme.A.good : Theme.A.bad).frame(width: 7, height: 7)
+            Text(live ? "Capturing" : "Capture off").font(.caption).foregroundStyle(Theme.A.frameMuted)
+        }
+        .padding(.horizontal, 12).padding(.bottom, 8)
+        .help(live ? "Reading the game's traffic." : "Install the capture helper: sudo sh scripts/install-capture.sh")
+    }
+
+    @ViewBuilder private var detail: some View {
+        if section == .settings {
+            SettingsView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    if let problem = agent.problem { notice(problem) }
+                    if let v = agent.view {
+                        if !v.tracking { notice("Your character is not known yet: change map once.") }
+                        if let w = v.warning { notice(w) }
+                        switch section {
+                        case .today:
+                            if v.zone != nil { ZoneHeader(view: v) }
+                            DailyPane(view: v)
+                            RouteCard(view: v)
+                            if Profile.current.style == "chill" { ChillCard(view: v) }
+                            GatherZones(view: v)
+                            GuideNow(view: v)
+                        case .zone: ZonePane(view: v)
+                        case .earnings: EarningsPane(view: v, restart: agent.restartSession)
+                        case .guide: GuidePane(view: v)
+                        case .settings: EmptyView()
+                        }
+                    } else {
+                        Text("Starting…").foregroundStyle(Theme.A.muted)
+                    }
+                }
+                .padding(.horizontal, 28).padding(.vertical, 22)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func notice(_ text: String) -> some View {
+        Text(text).font(.callout).card(Theme.A.gold.opacity(0.6), padding: 10)
+    }
+}
+
+/// Bank and haul style, on a bonus day: where you are on the blue walk between home and the
+/// resource's bonus city.
+struct RouteCard: View {
+    let view: GameView
+    var body: some View {
+        if Profile.current.style == "haul", DailyTasks.lymhurstDay, let w = view.walk, let at = w.at {
+            let hops = w.steps.count - 1
+            VStack(alignment: .leading, spacing: 8) {
+                SectionTitle(text: "Route to \(w.to)")
+                Text(at == hops ? "You are in \(w.to)." : at == 0 ? "\(hops) zones, all blue. First: \(w.next ?? "?")" : "\(at) of \(hops), next: \(w.next ?? "?")")
+                    .font(.headline)
+                HStack(spacing: 3) {
+                    ForEach(Array(w.steps.enumerated()), id: \.offset) { i, _ in
+                        Capsule().fill(i <= at ? Theme.safety("blue").color : Theme.A.edge).frame(height: 5)
+                    }
+                }
+            }
+            .card(Theme.safety("blue").color.opacity(0.5))
+        }
+    }
+}
+
+/// Hands the hosting NSWindow to SwiftUI once the view is in one.
+struct WindowGrabber: NSViewRepresentable {
+    let found: (NSWindow) -> Void
+    func makeNSView(context: Context) -> NSView {
+        let v = NSView()
+        DispatchQueue.main.async { if let w = v.window { found(w) } }
+        return v
+    }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+/// Double-click on the top strip of the app window (where a title bar would be) does what macOS
+/// does on a title bar: the window fills the screen on the same desktop, and a second
+/// double-click brings back its size (not a separate full-screen space; that
+/// stays on the sidebar button and Ctrl-Cmd-F). Installed once for the app's life; only our
+/// window (it opted into full screen) is touched.
+enum TopDoubleClick {
+    private static var monitor: Any?
+    static func install() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { e in
+            guard e.clickCount == 2, let w = e.window, w.collectionBehavior.contains(.fullScreenPrimary),
+                  !w.styleMask.contains(.fullScreen), e.locationInWindow.y > w.frame.height - 36 else { return e }
+            w.zoom(nil)
+            return nil
+        }
+    }
+}
+
+/// Where to gather your resource: zones whose main resource it is, within your risk limit.
+struct GatherZones: View {
+    let view: GameView
+    var body: some View {
+        if let a = view.advice, !a.zones.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                SectionTitle(text: "Where to gather \(Profile.current.noun)")
+                    .help("Zones whose main resource is yours, within your risk limit (Settings), nearest first. From the game files.")
+                HStack(spacing: 8) {
+                    ForEach(a.zones, id: \.self) { z in
+                        HStack(spacing: 4) {
+                            TierBadge(tier: z.tier)
+                            Text(z.name).font(.subheadline)
+                            Text(z.hops == 0 ? "here" : "\(z.hops) away").font(.caption).foregroundStyle(Theme.A.muted)
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .overlay(Capsule().stroke(Theme.A.edge))
+                    }
+                }
+            }
+        }
+    }
+}

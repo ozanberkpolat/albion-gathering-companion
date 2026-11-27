@@ -1,0 +1,8 @@
+target/
+dist/
+app/.build/
+data/*.txt
+data/*.xml
+data/*.tsv
+data/albionLocations.json
+tests/fixtures/

@@ -1,0 +1,74 @@
+import SwiftUI
+
+@main
+struct AlbionCompanionApp: App {
+    @ObservedObject private var agent = Agent.shared
+
+    init() {
+        registerFonts()
+        Task { @MainActor in
+            Agent.shared.start()
+            Automation.shared.start()
+        }
+    }
+
+    var body: some Scene {
+        // the menu bar leaf only opens the window (no panel, no overlay since 2026-11-27)
+        MenuBarExtra {
+            MenuBarMenu().environmentObject(agent)
+        } label: {
+            MenuBarLabel()
+        }
+        .menuBarExtraStyle(.menu)
+
+        // While the window is open the app shows in the Dock and Cmd-Tab (an LSUIElement app
+        // otherwise has no way back to its window).
+        Window("Albion Gathering Companion", id: "window") {
+            WindowView()
+                .environmentObject(agent)
+                .frame(minWidth: 980, minHeight: 640)
+                .onAppear { NSApp.setActivationPolicy(.regular) }
+                .onDisappear { NSApp.setActivationPolicy(.accessory) }
+        }
+        .defaultSize(width: 1200, height: 800)
+        .windowStyle(.hiddenTitleBar)
+        .defaultLaunchBehavior(.suppressed)
+    }
+}
+
+/// The menu bar leaf's menu: open the window, a one-line status, quit.
+struct MenuBarMenu: View {
+    @EnvironmentObject var agent: Agent
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Open window") {
+            openWindow(id: "window")
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        .keyboardShortcut("o")
+        if let v = agent.view {
+            let tasks = DailyTasks.list(v), hand = DailyTasks.handDone()
+            Text("Today \(tasks.filter { DailyTasks.done($0, hand) }.count) / \(tasks.count)" + (v.zone.map { " · \($0.name)" } ?? ""))
+        }
+        if let w = agent.view?.warning { Text(w) }
+        Divider()
+        Button("Quit") { NSApp.terminate(nil) }.keyboardShortcut("q")
+    }
+}
+
+/// The leaf in the menu bar. It lives as long as the app, so it also opens the window when the
+/// Albion launcher or the game starts (Settings › Automation, default on).
+struct MenuBarLabel: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Image(systemName: "leaf")
+            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { n in
+                let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                guard app?.bundleURL?.lastPathComponent == "Albion-Online.app",
+                      UserDefaults.standard.object(forKey: "openWithAlbion") as? Bool ?? true else { return }
+                openWindow(id: "window")
+            }
+    }
+}
