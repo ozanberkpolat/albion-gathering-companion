@@ -65,7 +65,15 @@ struct GameView: Decodable {
     let chill_candidates: [ZoneRef]?
     let advice: Advice?
     struct Advice: Decodable { let resource: String; let style: String; let home: String; let bonus_city: String; let zones: [ZoneRef]; let ladder: [Rung] }
-    struct Rung: Decodable, Hashable { let tier: Int; let refined: String; let crafts: Int; let raw_needed: Int; let lower_needed: Int; let capital: Int; let gain: Int }
+    struct Rung: Decodable, Hashable { let tier: Int; let refined: String; let crafts: Int; let raw_needed: Int; let lower_needed: Int
+        let raw: String; let raw_price: Int; let lower: String?; let lower_price: Int; let capital: Int; let gain: Int
+        /// Silver still to spend after what you own (bank + bag) of the raw and lower tier.
+        func toBuy(_ v: GameView) -> Int {
+            let own = (v.bank ?? []) + (v.inventory ?? [])
+            func have(_ id: String?) -> Int { own.filter { $0.id == id }.reduce(0) { $0 + $1.count } }
+            return max(0, raw_needed - have(raw)) * raw_price + max(0, lower_needed - have(lower)) * lower_price
+        }
+    }
     struct ZoneRef: Decodable, Hashable { let id: String; let name: String; let tier: Int; let hops: Int }
     let time_split: TimeSplit?
     let history: [SessionRow]?

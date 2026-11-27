@@ -29,7 +29,7 @@ if [ -f "$STAMP" ] && [ "$(cat src/capture.rs src/bin/albion-capture.rs | shasum
   echo "NOTE: capture helper changed, install it: sudo sh scripts/install-capture.sh"
 fi
 # the game may have started during the build: never restart the app under it
-while pgrep -f 'Albion Online Clien[t]' >/dev/null; do
+while [ -z "${NOW:-}" ] && pgrep -f 'Albion Online Clien[t]' >/dev/null; do
   echo "Albion started during the build; installing when it closes"
   sleep 60
 done

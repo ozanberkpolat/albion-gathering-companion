@@ -141,29 +141,39 @@ struct GuidePane: View {
     /// "you are here".
     private func ladder(_ rungs: [GameView.Rung]) -> some View {
         let wallet = knownWallet(view)
-        let here = rungs.filter { $0.capital <= wallet && $0.gain > 0 }.last?.tier
+        let here = rungs.filter { $0.toBuy(view) <= wallet && $0.gain > 0 }.last?.tier
+        // no full run affordable: the tier whose raw you mostly own already (bank + bag)
+        let yours = here == nil ? rungs.filter { $0.gain > 0 && owned($0) * 2 >= $0.raw_needed }.last?.tier : nil
         return VStack(alignment: .leading, spacing: 8) {
             SectionTitle(text: "Refining ladder (30,000 focus)")
-                .help("Buy the raw in \(view.advice?.bonus_city ?? "the bonus city"), refine with focus there, sell there; fees included. Live prices. Your wallet: \(compact(wallet)) (last seen); open sell orders are not counted.")
+                .help("Buy the raw in \(view.advice?.bonus_city ?? "the bonus city"), refine with focus there, sell there; fees included. Live prices. Your wallet: \(compact(wallet)) (last seen); fiber in your bank and bag is taken off; open sell orders are not counted.")
             Card {
                 ForEach(rungs, id: \.self) { r in
                     Row {
                         HStack(spacing: 8) {
                             TierBadge(tier: r.tier)
                             Text(r.refined)
+                            if r.tier == yours {
+                                Text("YOUR FIBER: \(compact(r.toBuy(view) - wallet)) SILVER TO GO").font(.caption2.bold()).foregroundStyle(.white)
+                                    .padding(.horizontal, 6).padding(.vertical, 2).background(Theme.A.gold, in: RoundedRectangle(cornerRadius: 4))
+                            }
                             if r.tier == here {
                                 Text("YOU ARE HERE").font(.caption2.bold()).foregroundStyle(.white)
                                     .padding(.horizontal, 6).padding(.vertical, 2).background(Theme.A.good, in: RoundedRectangle(cornerRadius: 4))
                             }
                         }
                     } trailing: {
-                        Text("needs \(compact(r.capital))").font(.caption).foregroundStyle(Theme.A.muted)
+                        Text(r.toBuy(view) < r.capital ? "needs \(compact(r.toBuy(view))) more" : "needs \(compact(r.capital))").font(.caption).foregroundStyle(Theme.A.muted)
                         Text(signed(r.gain)).font(.headline).foregroundStyle(r.gain > 0 ? Theme.A.good : Theme.A.bad).frame(width: 70, alignment: .trailing)
                     }
-                    .opacity(r.capital > wallet ? 0.55 : 1)
+                    .opacity(r.toBuy(view) > wallet ? 0.55 : 1)
                 }
             }
         }
+    }
+
+    private func owned(_ r: GameView.Rung) -> Int {
+        ((view.bank ?? []) + (view.inventory ?? [])).filter { $0.id == r.raw }.reduce(0) { $0 + $1.count }
     }
 
     // MARK: today's focus
@@ -171,13 +181,13 @@ struct GuidePane: View {
     /// The best rung your wallet affords, as three steps in the bonus city.
     @ViewBuilder private var focusPlan: some View {
         let wallet = knownWallet(view)
-        if let a = view.advice, let r = a.ladder.filter({ $0.capital <= wallet && $0.gain > 0 }).max(by: { $0.gain < $1.gain }) {
+        if let a = view.advice, let r = a.ladder.filter({ $0.toBuy(view) <= wallet && $0.gain > 0 }).max(by: { $0.gain < $1.gain }) {
             let p = Profile.current
             VStack(alignment: .leading, spacing: 8) {
                 SectionTitle(text: "Next focus run in \(a.bonus_city)")
                     .help("The most profitable rung your wallet covers. Premium gives 10,000 focus a day, capped at 30,000.")
                 NumberedStep(n: 1, title: "Buy \(formatted(r.raw_needed)) T\(r.tier) \(p.noun)" + (r.lower_needed > 0 ? " and \(formatted(r.lower_needed)) T\(r.tier - 1) refined" : ""),
-                             detail: "in \(a.bonus_city), or bring your own", value: signed(-r.capital), valueColor: Theme.A.muted)
+                             detail: r.toBuy(view) < r.capital ? "you own part of it (bank, bag); buy the rest in \(a.bonus_city)" : "in \(a.bonus_city), or bring your own", value: signed(-r.toBuy(view)), valueColor: Theme.A.muted)
                 NumberedStep(n: 2, title: "Refine \(formatted(r.crafts)) with focus", detail: "53.9% return in \(a.bonus_city)")
                 NumberedStep(n: 3, title: "Sell the \(r.refined) there", detail: "fees included", value: signed(r.gain))
             }

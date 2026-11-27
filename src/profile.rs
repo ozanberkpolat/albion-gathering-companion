@@ -61,6 +61,11 @@ pub struct Rung {
     /// Raw units and lower-tier refined units to buy for those crafts.
     pub raw_needed: u64,
     pub lower_needed: u64,
+    /// Item ids and unit prices, so the app can take off what you already own (bank, bag).
+    pub raw: String,
+    pub raw_price: i64,
+    pub lower: Option<String>,
+    pub lower_price: i64,
     /// Silver to buy the raw and lower-tier refined for those crafts.
     pub capital: i64,
     /// Silver left after selling, fees and teleports.
@@ -119,7 +124,9 @@ pub fn ladder(profile: &Profile, data: &GameData, p: &Prices, opt: Options) -> V
             let fee = c * rec.item_value as f64 * profit::NUTRITION_PER_VALUE * opt.station_price as f64 / 100.0;
             let capital = raw_cost + lower_cost;
             let name = data.goods.iter().find(|g| g.0 == rec.refined).map_or(rec.refined.clone(), |g| g.1.clone());
-            Some(Rung { tier, refined: name, crafts, raw_needed: raw_needed as u64, lower_needed: lower_needed as u64, capital: capital.round() as i64, gain: (c * sale.per_unit - capital - fee).round() as i64 })
+            Some(Rung { tier, refined: name, crafts, raw_needed: raw_needed as u64, lower_needed: lower_needed as u64,
+                        raw: raw.clone(), raw_price: raw_price as i64, lower: rec.lower.as_ref().map(|l| l.0.clone()),
+                        lower_price: lower.map_or(0, |(_, lp)| lp as i64), capital: capital.round() as i64, gain: (c * sale.per_unit - capital - fee).round() as i64 })
         })
         .collect()
 }
