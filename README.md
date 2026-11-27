@@ -17,6 +17,8 @@ what your bag is worth, and whether to sell raw or refine with focus.
 curl -fsSL https://raw.githubusercontent.com/ozanberkpolat/albion-gathering-companion/main/install.sh | sh
 ```
 
+<img src="screenshots/today.png" alt="Today: the daily checklist, where to gather and what to do next">
+
 </div>
 
 ---
@@ -40,6 +42,12 @@ and **live market prices**, in a window next to the game.
 | **Your own map** | Where *you* harvested in this zone over all sessions, with the areas that paid best. Enchanted finds in their in-game colours. |
 | **Earnings** | This session, today and this week: time, units, silver per hour, wallet change, fame. Plus a bank ledger. |
 | **Haul route** | On haul days, an all-blue walking route from home to your resource's bonus city, step by step. |
+
+| Your own map | Your bag, priced |
+|---|---|
+| <img src="screenshots/zone.png" alt="Zone page: map of your own harvests with the best areas"> | <img src="screenshots/earnings.png" alt="Earnings: this week, the bank and what to do with each stack in the bag"> |
+
+<img src="screenshots/guide.png" alt="Guide: the refining ladder for your resource">
 
 ### Styles
 
