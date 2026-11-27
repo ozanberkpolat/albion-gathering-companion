@@ -35,7 +35,19 @@ Sandbox Interactive tolerates passive tools of this kind but does not officially
 approve any third-party software. Use it at your own risk. This project is not affiliated with
 Albion Online or Sandbox Interactive GmbH.
 
-## Install (build from source)
+## Install
+
+One command (macOS 15 or later). It installs what is missing (Xcode Command Line Tools, Rust),
+builds the app from this repo into `~/Applications`, then sets up the capture helper and asks for
+your password. Run it again to update.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ozanberkpolat/albion-gathering-companion/main/install.sh | sh
+```
+
+Prefer to read it first? `install.sh` is in this repo.
+
+### By hand
 
 Requirements: macOS 15 or later, Xcode Command Line Tools (`xcode-select --install`), Rust
 ([rustup](https://rustup.rs)), Python 3.
