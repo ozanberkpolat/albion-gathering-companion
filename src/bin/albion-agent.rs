@@ -371,6 +371,17 @@ fn instance_kind(zone: &str) -> Option<&'static str> {
 
 #[allow(clippy::too_many_arguments)]
 fn emit(s: &Session, past: &[Session], data: &GameData, capture: &str, prices: Option<&Prices>, price_error: &Option<String>, station_price: u64, (premium_gold, focus_tier): (u64, u8), profile: &albioncore::profile::Profile, state_dir: &Option<PathBuf>, (recording, armed): (Option<PathBuf>, bool)) {
+    // the player's premium setting wins over what the game reported (a copy: never saved)
+    let forced;
+    let s = match profile.premium {
+        Some(p) => {
+            let mut c = s.clone();
+            c.premium_until = if p { s.premium_until.filter(|u| *u > now()).or(Some(now() + 30 * 86400)) } else { Some(0) };
+            forced = c;
+            &forced
+        }
+        None => s,
+    };
     let mut view = s.view_with_history(data, capture, prices, now(), past, station_price);
     view.price_error = price_error.clone();
     view.premium_info = Some(albioncore::premium::info(s, past, data, prices, premium_gold, station_price, focus_tier, now()));

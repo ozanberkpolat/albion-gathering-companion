@@ -257,7 +257,8 @@ final class Agent: ObservableObject {
     /// The player's profile (Settings › Profile) as one JSON line.
     func sendProfile() {
         let p = Profile.current
-        let json = (try? JSONSerialization.data(withJSONObject: ["resource": p.resource, "style": p.style, "home": p.home, "server": p.server, "risk": p.risk])) ?? Data()
+        let json = (try? JSONSerialization.data(withJSONObject: ["resource": p.resource, "style": p.style, "home": p.home, "server": p.server, "risk": p.risk,
+                                                                          "premium": p.premium == "auto" ? NSNull() : (p.premium == "yes") as Any])) ?? Data()
         input?.write(Data("profile ".utf8) + json + Data("\n".utf8))
     }
 

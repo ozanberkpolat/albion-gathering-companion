@@ -21,11 +21,14 @@ pub struct Profile {
     pub server: String,
     /// Riskiest zone colour suggested: blue, yellow or red (never black).
     pub risk: String,
+    /// Premium: Some(true/false) set by the player, None = as the game reports it. It changes
+    /// taxes (4% vs 8%), focus (none without premium) and so every refining plan.
+    pub premium: Option<bool>,
 }
 
 impl Default for Profile {
     fn default() -> Self {
-        Profile { resource: "FIBER".into(), style: "sell".into(), home: "Thetford".into(), server: "europe".into(), risk: "yellow".into() }
+        Profile { resource: "FIBER".into(), style: "sell".into(), home: "Thetford".into(), server: "europe".into(), risk: "yellow".into(), premium: None }
     }
 }
 
@@ -104,7 +107,8 @@ pub fn advice(profile: &Profile, s: &Session, data: &GameData, prices: Option<&P
 /// (instant or order, whichever leaves more). Tiers without prices there are left out.
 pub fn ladder(profile: &Profile, data: &GameData, p: &Prices, opt: Options) -> Vec<Rung> {
     let bonus = profile.bonus_city();
-    let rrr = profit::RRR_BONUS_FOCUS;
+    // without premium there is no focus: a plain 500-craft batch at the bonus city's 36.7%
+    let rrr = if opt.premium { profit::RRR_BONUS_FOCUS } else { profit::RRR_BONUS };
     (2..=8u8)
         .filter_map(|tier| {
             let raw = profit::raw_id(tier, &profile.resource);
@@ -115,7 +119,7 @@ pub fn ladder(profile: &Profile, data: &GameData, p: &Prices, opt: Options) -> V
                 None => None,
             };
             let sale = profit::sale(p, &rec.refined, bonus, opt.premium)?;
-            let crafts = FOCUS_CAP / opt.focus(rec);
+            let crafts = if opt.premium { FOCUS_CAP / opt.focus(rec) } else { 500 };
             let c = crafts as f64;
             let raw_needed = (c * rec.raw_count as f64 * (1.0 - rrr)).ceil();
             let lower_needed = lower.map_or(0.0, |(n, _)| (c * n * (1.0 - rrr)).ceil());

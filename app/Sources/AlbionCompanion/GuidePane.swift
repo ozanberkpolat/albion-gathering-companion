@@ -145,7 +145,7 @@ struct GuidePane: View {
         // above it: the tier whose raw you mostly own already (bank + bag), with the silver still missing
         let yours = rungs.filter { $0.gain > 0 && $0.tier > (here ?? 0) && owned($0) * 2 >= $0.raw_needed }.last?.tier
         return VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(text: "Refining ladder (30,000 focus)")
+            SectionTitle(text: view.premium == false ? "Refining ladder (500 crafts, no focus)" : "Refining ladder (30,000 focus)")
                 .help("Buy the raw in \(view.advice?.bonus_city ?? "the bonus city"), refine with focus there, sell there; fees included. Live prices. Your wallet: \(compact(wallet)) (last seen); fiber in your bank and bag is taken off; open sell orders are not counted.")
             Card {
                 ForEach(rungs, id: \.self) { r in
@@ -184,11 +184,11 @@ struct GuidePane: View {
         if let a = view.advice, let r = a.ladder.filter({ $0.toBuy(view) <= wallet && $0.gain > 0 }).max(by: { $0.gain < $1.gain }) {
             let p = Profile.current
             VStack(alignment: .leading, spacing: 8) {
-                SectionTitle(text: "Next focus run in \(a.bonus_city)")
+                SectionTitle(text: view.premium == false ? "Next refining run in \(a.bonus_city)" : "Next focus run in \(a.bonus_city)")
                     .help("The most profitable rung your wallet covers. Premium gives 10,000 focus a day, capped at 30,000.")
-                NumberedStep(n: 1, title: "Buy \(formatted(r.raw_needed)) T\(r.tier) \(p.noun)" + (r.lower_needed > 0 ? " and \(formatted(r.lower_needed)) T\(r.tier - 1) refined" : ""),
-                             detail: r.toBuy(view) < r.capital ? "you own part of it (bank, bag); buy the rest in \(a.bonus_city)" : "in \(a.bonus_city), or bring your own", value: signed(-r.toBuy(view)), valueColor: Theme.A.muted)
-                NumberedStep(n: 2, title: "Refine \(formatted(r.crafts)) with focus", detail: "53.9% return in \(a.bonus_city)")
+                NumberedStep(n: 1, title: "Buy \(formatted(max(0, r.raw_needed - owned(r)))) T\(r.tier) \(p.noun)" + (r.lower_needed > 0 ? " and \(formatted(r.lower_needed)) T\(r.tier - 1) refined" : ""),
+                             detail: owned(r) > 0 ? "you have \(formatted(min(owned(r), r.raw_needed))) of the \(formatted(r.raw_needed)) \(p.noun) (bank, bag); buy the rest in \(a.bonus_city)" : "in \(a.bonus_city), or bring your own", value: signed(-r.toBuy(view)), valueColor: Theme.A.muted)
+                NumberedStep(n: 2, title: view.premium == false ? "Refine \(formatted(r.crafts))" : "Refine \(formatted(r.crafts)) with focus", detail: view.premium == false ? "36.7% return in \(a.bonus_city), no focus without premium" : "53.9% return in \(a.bonus_city)")
                 NumberedStep(n: 3, title: "Sell the \(r.refined) there", detail: "fees included", value: signed(r.gain))
             }
         }

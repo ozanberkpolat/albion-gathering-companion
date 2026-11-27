@@ -18,6 +18,7 @@ struct SettingsView: View {
     @AppStorage("profileHome") private var home = "Thetford"
     @AppStorage("profileServer") private var server = "europe"
     @AppStorage("profileRisk") private var risk = "yellow"
+    @AppStorage("profilePremium") private var premium = "auto"
 
     var body: some View {
         Form {
@@ -30,12 +31,17 @@ struct SettingsView: View {
                     Text("Blue").tag("blue"); Text("Yellow").tag("yellow"); Text("Red (full loot)").tag("red")
                 }
                 .help("Red zones are full loot: you lose your gear and bag when you die. Black zones are never suggested.")
+                Picker("Premium", selection: $premium) {
+                    Text("As the game says").tag("auto"); Text("Yes").tag("yes"); Text("No").tag("no")
+                }
+                .help("Premium halves the market tax (4% vs 8%) and gives 10,000 focus a day. Without it, the plans refine without focus.")
             }
             .onChange(of: resource) { _, _ in Agent.shared.sendProfile() }
             .onChange(of: style) { _, _ in Agent.shared.sendProfile() }
             .onChange(of: home) { _, _ in Agent.shared.sendProfile() }
             .onChange(of: server) { _, _ in Agent.shared.sendProfile() }
             .onChange(of: risk) { _, _ in Agent.shared.sendProfile() }
+            .onChange(of: premium) { _, _ in Agent.shared.sendProfile() }
             Section("Plan") {
                 LabeledContent("Daily goal (units)") {
                     TextField("300", value: $dailyFiber, format: .number).multilineTextAlignment(.trailing).frame(width: 70)

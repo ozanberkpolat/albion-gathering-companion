@@ -8,6 +8,7 @@ struct Profile {
     var home: String
     var server: String    // europe west east
     var risk: String      // blue yellow red
+    var premium: String   // auto yes no
 
     static let resources = [("FIBER", "Fiber"), ("WOOD", "Wood"), ("HIDE", "Hide"), ("ORE", "Ore"), ("ROCK", "Stone")]
     static let styles = [("sell", "Gather and sell raw"), ("refine", "Refine with focus"), ("haul", "Bank and haul"), ("chill", "Chill (half an eye)")]
@@ -18,7 +19,7 @@ struct Profile {
         let d = UserDefaults.standard
         return Profile(resource: d.string(forKey: "profileResource") ?? "FIBER", style: d.string(forKey: "profileStyle") ?? "sell",
                        home: d.string(forKey: "profileHome") ?? "Thetford", server: d.string(forKey: "profileServer") ?? "europe",
-                       risk: d.string(forKey: "profileRisk") ?? "yellow")
+                       risk: d.string(forKey: "profileRisk") ?? "yellow", premium: d.string(forKey: "profilePremium") ?? "auto")
     }
 
     /// "fiber", "stone": for sentences.
