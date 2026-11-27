@@ -65,7 +65,7 @@ struct GameView: Decodable {
     let chill_candidates: [ZoneRef]?
     let advice: Advice?
     struct Advice: Decodable { let resource: String; let style: String; let home: String; let bonus_city: String; let zones: [ZoneRef]; let ladder: [Rung] }
-    struct Rung: Decodable, Hashable { let tier: Int; let refined: String; let crafts: Int; let capital: Int; let gain: Int }
+    struct Rung: Decodable, Hashable { let tier: Int; let refined: String; let crafts: Int; let raw_needed: Int; let lower_needed: Int; let capital: Int; let gain: Int }
     struct ZoneRef: Decodable, Hashable { let id: String; let name: String; let tier: Int; let hops: Int }
     let time_split: TimeSplit?
     let history: [SessionRow]?

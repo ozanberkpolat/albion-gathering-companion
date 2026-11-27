@@ -168,20 +168,18 @@ struct GuidePane: View {
 
     // MARK: today's focus
 
+    /// The best rung your wallet affords, as three steps in the bonus city.
     @ViewBuilder private var focusPlan: some View {
-        if let p = view.premium_info, p.active, let f = p.focus.first {
-            let t = f.enchant > 0 ? "T\(f.tier).\(f.enchant)" : "T\(f.tier)"
+        let wallet = view.today?.silver ?? 0
+        if let a = view.advice, let r = a.ladder.filter({ $0.capital <= wallet && $0.gain > 0 }).max(by: { $0.gain < $1.gain }) {
+            let p = Profile.current
             VStack(alignment: .leading, spacing: 8) {
-                SectionTitle(text: "Today's focus (premium, \(p.days_left ?? 0) days left)")
-                    .help("Premium rates from community guides: +50% gathering, fame and mob silver, 4% tax, 10,000 focus a day, cap 30,000.")
-                NumberedStep(n: 1, title: "Get \(formatted(f.raw_needed)) \(t) \(Theme.resource(rawKind(f.raw)).lowercased())",
-                             detail: "cheapest in \(f.buy_city) at \(formatted(f.raw_price))" + (f.lower_needed > 0 ? ", plus \(f.lower_needed) lower-tier refined" : ""),
-                             value: signed(-f.cost), valueColor: Theme.A.muted)
-                NumberedStep(n: 2, title: "Refine with focus in \(f.refine_city)",
-                             detail: "\(f.crafts) × \(f.focus_per_craft) focus; focus adds \(signed(f.focus_gain)) over refining without it")
-                NumberedStep(n: 3, title: "Sell \(f.name) in \(f.sell_city)",
-                             detail: "\(formatted(f.sell_price)) each, \(f.how == "instant" ? "instant" : "sell order")",
-                             value: signed(f.profit))
+                SectionTitle(text: "Next focus run in \(a.bonus_city)")
+                    .help("The most profitable rung your wallet covers. Premium gives 10,000 focus a day, capped at 30,000.")
+                NumberedStep(n: 1, title: "Buy \(formatted(r.raw_needed)) T\(r.tier) \(p.noun)" + (r.lower_needed > 0 ? " and \(formatted(r.lower_needed)) T\(r.tier - 1) refined" : ""),
+                             detail: "in \(a.bonus_city), or bring your own", value: signed(-r.capital), valueColor: Theme.A.muted)
+                NumberedStep(n: 2, title: "Refine \(formatted(r.crafts)) with focus", detail: "53.9% return in \(a.bonus_city)")
+                NumberedStep(n: 3, title: "Sell the \(r.refined) there", detail: "fees included", value: signed(r.gain))
             }
         }
     }
@@ -208,7 +206,7 @@ struct GuidePane: View {
                             Circle().fill(m.fit == "high" ? Theme.A.good : m.fit == "medium" ? Theme.A.gold : Theme.A.muted).frame(width: 8, height: 8)
                             Text(m.name).font(.headline)
                             Spacer()
-                            Text(m.silver).font(.subheadline).foregroundStyle(Theme.silver)
+                            if m.silver.lowercased() != "unknown" { Text(m.silver).font(.subheadline).foregroundStyle(Theme.silver) }
                             Image(systemName: open.contains(m.id) ? "chevron.up" : "chevron.down").foregroundStyle(Theme.A.muted)
                         }
                         .contentShape(Rectangle())

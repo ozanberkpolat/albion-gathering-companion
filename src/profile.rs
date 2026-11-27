@@ -6,7 +6,6 @@ use crate::prices::Prices;
 use crate::profit::{self, Fee, Options};
 use crate::session::{Session, ZoneRef};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
@@ -59,6 +58,9 @@ pub struct Rung {
     pub tier: u8,
     pub refined: String,
     pub crafts: u64,
+    /// Raw units and lower-tier refined units to buy for those crafts.
+    pub raw_needed: u64,
+    pub lower_needed: u64,
     /// Silver to buy the raw and lower-tier refined for those crafts.
     pub capital: i64,
     /// Silver left after selling, fees and teleports.
@@ -68,7 +70,7 @@ pub struct Rung {
 /// Focus pool cap: what a ladder rung spends.
 pub const FOCUS_CAP: u64 = 30_000;
 
-pub fn advice(profile: &Profile, s: &Session, data: &GameData, prices: Option<&Prices>, opt: Options, fee_of: Fee, now: i64) -> Advice {
+pub fn advice(profile: &Profile, s: &Session, data: &GameData, prices: Option<&Prices>, opt: Options, _fee_of: Fee, _now: i64) -> Advice {
     let kind = profile.resource.to_lowercase();
     // from where you are, else from home
     let home_id = CITY_IDS.iter().find(|c| c.0 == profile.home).map(|c| c.1.to_string());
@@ -88,14 +90,58 @@ pub fn advice(profile: &Profile, s: &Session, data: &GameData, prices: Option<&P
         .unwrap_or_default();
     zones.sort_by_key(|z| (z.hops, std::cmp::Reverse(z.tier)));
     zones.truncate(6);
-    let names: HashMap<String, String> = data.goods.iter().map(|(id, name, _)| (id.clone(), name.clone())).collect();
-    let mut ladder: Vec<Rung> = prices
-        .map(|p| profit::focus_uses(p, &data.recipes, &names, opt, fee_of, FOCUS_CAP, now, crate::trade::MAX_AGE_SECS, 64, 8))
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|f| f.enchant == 0 && profit::raw(&f.raw).is_some_and(|r| r.kind == profile.resource))
-        .map(|f| Rung { tier: f.tier, refined: f.name.clone(), crafts: f.crafts, capital: f.cost, gain: f.profit })
-        .collect();
-    ladder.sort_by_key(|r| r.tier);
+    let ladder: Vec<Rung> = prices.map_or_else(Vec::new, |p| ladder(profile, data, p, opt));
     Advice { resource: profile.resource.clone(), style: profile.style.clone(), home: profile.home.clone(), bonus_city: profile.bonus_city().into(), zones, ladder }
+}
+
+/// One rung per tier of your resource, all in the bonus city (no teleport): buy the raw and the
+/// lower-tier refined there, refine with a full focus pool (53.9% return), sell the refined there
+/// (instant or order, whichever leaves more). Tiers without prices there are left out.
+pub fn ladder(profile: &Profile, data: &GameData, p: &Prices, opt: Options) -> Vec<Rung> {
+    let bonus = profile.bonus_city();
+    let rrr = profit::RRR_BONUS_FOCUS;
+    (2..=8u8)
+        .filter_map(|tier| {
+            let raw = profit::raw_id(tier, &profile.resource);
+            let rec = data.recipes.get(&raw)?;
+            let raw_price = p.get(&raw, bonus)?.sell_min as f64;
+            let lower = match &rec.lower {
+                Some((l, n)) => Some((*n as f64, p.get(l, bonus)?.sell_min as f64)),
+                None => None,
+            };
+            let sale = profit::sale(p, &rec.refined, bonus, opt.premium)?;
+            let crafts = FOCUS_CAP / opt.focus(rec);
+            let c = crafts as f64;
+            let raw_needed = (c * rec.raw_count as f64 * (1.0 - rrr)).ceil();
+            let lower_needed = lower.map_or(0.0, |(n, _)| (c * n * (1.0 - rrr)).ceil());
+            let raw_cost = raw_needed * raw_price;
+            let lower_cost = lower.map_or(0.0, |(_, lp)| lower_needed * lp);
+            let fee = c * rec.item_value as f64 * profit::NUTRITION_PER_VALUE * opt.station_price as f64 / 100.0;
+            let capital = raw_cost + lower_cost;
+            let name = data.goods.iter().find(|g| g.0 == rec.refined).map_or(rec.refined.clone(), |g| g.1.clone());
+            Some(Rung { tier, refined: name, crafts, raw_needed: raw_needed as u64, lower_needed: lower_needed as u64, capital: capital.round() as i64, gain: (c * sale.per_unit - capital - fee).round() as i64 })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::prices::Quote;
+    use crate::profit::Recipe;
+
+    #[test]
+    fn ladder_buys_refines_and_sells_in_the_bonus_city() {
+        let mut d = GameData::default();
+        d.recipes.insert("T4_FIBER".into(), Recipe { refined: "T4_CLOTH".into(), item_value: 16, raw_count: 2, lower: Some(("T3_CLOTH".into(), 1)), focus: 54 });
+        let mut p = Prices::default();
+        for (i, v) in [("T4_FIBER", 118), ("T3_CLOTH", 137), ("T4_CLOTH", 248)] {
+            p.quotes.insert((i.into(), "Lymhurst".into()), Quote { sell_min: v, seen: 0 });
+        }
+        let opt = Options { premium: true, ..Default::default() };
+        let r = ladder(&Profile::default(), &d, &p, opt);
+        // 30,000 / 54 = 555 crafts; raw ceil(555 x 2 x 0.461) = 512 x 118, lower ceil(555 x 0.461) = 256 x 137
+        assert_eq!((r.len(), r[0].tier, r[0].crafts, r[0].capital), (1, 4, 555, 512 * 118 + 256 * 137));
+        assert_eq!(r[0].gain, (555.0 * 248.0 * 0.935 - (512 * 118 + 256 * 137) as f64).round() as i64);
+    }
 }

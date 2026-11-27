@@ -10,7 +10,6 @@ struct EarningsPane: View {
             PeriodStats(view: view, restart: restart)
             if let bank = view.bank, !bank.isEmpty { BankCard(items: bank, value: view.bank_value) }
             BagSection(view: view)
-            FocusUses(view: view)
             TradeList(view: view)
         }
     }
@@ -60,7 +59,7 @@ struct BankCard: View {
                 if let value { Text("~\(compact(value))").font(.headline).foregroundStyle(Theme.silver) }
             }
             HStack(spacing: 14) {
-                ForEach(items.sorted { $0.count > $1.count }.prefix(8), id: \.self) { i in
+                ForEach(items.filter { !$0.name.isEmpty && !$0.name.hasPrefix("item #") }.sorted { $0.count > $1.count }.prefix(8), id: \.self) { i in
                     HStack(spacing: 5) { TierBadge(tier: i.tier); Text("\(formatted(i.count)) \(i.name)") }
                 }
             }
@@ -160,33 +159,6 @@ func pathDetail(_ p: GameView.Path) -> String {
     if p.spike == true { d += ", listing far above the week's average: priced at the average" }
     if let v = p.volume { d += ", ~\(compact(v)) a day trade there" }
     return d
-}
-
-/// The best ways to spend focus on bought raw.
-struct FocusUses: View {
-    let view: GameView
-    var body: some View {
-        if let p = view.premium_info, !p.focus.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                SectionTitle(text: "Focus on bought fiber (\(formatted(p.focus_budget)) a day)")
-                    .help("Up to T\(p.focus_max_tier) (\(p.focus_tier_auto ? "highest tier you gathered" : "from Settings")). Buy raw where cheapest, refine in the bonus city, sell where it pays most.")
-                Card {
-                    ForEach(p.focus.prefix(4), id: \.self) { f in
-                        Row {
-                            HStack(spacing: 8) {
-                                TierBadge(tier: f.tier)
-                                Text(f.enchant > 0 ? "\(f.name) .\(f.enchant)" : f.name)
-                                Text("\(f.buy_city) → \(f.refine_city) → \(f.sell_city)").font(.caption).foregroundStyle(Theme.A.muted)
-                            }
-                        } trailing: {
-                            Text("\(String(format: "%.1f", f.silver_per_focus))/focus").font(.caption).foregroundStyle(Theme.A.muted)
-                            Text(signed(f.profit)).font(.headline).foregroundStyle(Theme.silver).frame(width: 70, alignment: .trailing)
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 /// City-to-city resource trading: the five best routes.
