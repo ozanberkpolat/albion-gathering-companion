@@ -238,18 +238,20 @@ struct GatherZones: View {
                 SectionTitle(text: "Where to gather \(Profile.current.noun)")
                     .help("Zones whose main resource is yours, within your risk limit (Settings), nearest first. From the game files.")
                 HStack(spacing: 8) {
-                    ForEach(a.zones, id: \.self) { z in
-                        let chill = ChillZones.all[z.id] != nil
+                    // danger zones last
+                    ForEach(a.zones.sorted { (ZoneMark.of($0.id)?.key == ZoneMark.danger.key ? 1 : 0) < (ZoneMark.of($1.id)?.key == ZoneMark.danger.key ? 1 : 0) }, id: \.self) { z in
+                        let mark = ZoneMark.of(z.id)
+                        let chill = mark?.key == ZoneMark.chill.key, danger = mark?.key == ZoneMark.danger.key
                         HStack(spacing: 4) {
                             TierBadge(tier: z.tier)
-                            if chill { Image(systemName: "cup.and.saucer.fill").font(.caption).foregroundStyle(ChillZones.blue) }
+                            if let mark { Image(systemName: mark.icon + ".fill").font(.caption).foregroundStyle(danger ? mark.color : Theme.A.ink) }
                             Text(z.name).font(.subheadline)
                             Text(z.hops == 0 ? "here" : "\(z.hops) away").font(.caption).foregroundStyle(Theme.A.muted)
                         }
                         .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(chill ? ChillZones.blue.opacity(0.12) : .clear, in: Capsule())
-                        .overlay(Capsule().stroke(chill ? ChillZones.blue : Theme.A.edge, lineWidth: chill ? 1.5 : 1))
-                        .help(chill ? "Your chill zone" : "")
+                        .background(chill ? Color.white : danger ? Theme.A.bad.opacity(0.1) : .clear, in: Capsule())
+                        .overlay(Capsule().stroke(chill ? Theme.A.ink.opacity(0.35) : danger ? Theme.A.bad : Theme.A.edge, lineWidth: mark == nil ? 1 : 1.5))
+                        .help(mark?.label ?? "")
                     }
                 }
             }

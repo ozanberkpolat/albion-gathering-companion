@@ -60,7 +60,7 @@ struct ZoneHeader: View {
             }
             Spacer()
             if view.recording != nil { Text("● REC").font(.caption.bold()).foregroundStyle(Theme.A.bad) }
-            if let z = view.zone, z.profile != nil { ChillToggle(id: z.id, name: z.name) }
+            if let z = view.zone, z.profile != nil { ZoneMarkButtons(id: z.id, name: z.name) }
         }
     }
 }
@@ -149,42 +149,65 @@ struct SpawnTable: View {
     }
 }
 
-/// Chill zones: places with resources where you can gather with half an eye on the game (few
-/// mobs bother you). Marked by hand (2026-11-27); stored as id -> name.
-enum ChillZones {
-    static let key = "chillZones"
-    /// Chill zones wear a blue box everywhere they show (owner, 2026-11-28).
-    static let blue = Theme.safety("blue").color
-    static var all: [String: String] {
-        get {
-            guard let d = UserDefaults.standard.data(forKey: key) else { return [:] }
-            return (try? JSONDecoder().decode([String: String].self, from: d)) ?? [:]
-        }
-        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: key) }
+/// Zones you mark by hand (owner, 2026-11-28): chill (resources, few mobs: gather with half an
+/// eye on the game) wears a white box; danger (mobs or players that hurt) a red one and goes to
+/// the end of the zone suggestions. A zone is one or the other. Stored as id -> name.
+struct ZoneMark {
+    let key: String
+    let label: String
+    let off: String
+    let icon: String
+    let color: Color
+    let help: String
+
+    static let chill = ZoneMark(key: "chillZones", label: "Chill zone", off: "Mark as chill", icon: "cup.and.saucer",
+                                color: .white, help: "A place with resources where few mobs bother you: gather here with half an eye on the game.")
+    static let danger = ZoneMark(key: "dangerZones", label: "Danger zone", off: "Mark as danger", icon: "exclamationmark.triangle",
+                                 color: Theme.A.bad, help: "Mobs or players made this zone hurt: it goes to the end of the suggestions.")
+
+    var all: [String: String] {
+        guard let d = UserDefaults.standard.data(forKey: key) else { return [:] }
+        return (try? JSONDecoder().decode([String: String].self, from: d)) ?? [:]
     }
-    static func toggle(_ id: String, _ name: String) {
+    func set(_ a: [String: String]) { UserDefaults.standard.set(try? JSONEncoder().encode(a), forKey: key) }
+    func toggle(_ id: String, _ name: String) {
         var a = all
-        if a[id] == nil { a[id] = name } else { a[id] = nil }
-        all = a
+        if a[id] == nil {
+            a[id] = name
+            let other = key == ZoneMark.chill.key ? ZoneMark.danger : ZoneMark.chill
+            var o = other.all; o[id] = nil; other.set(o)
+        } else { a[id] = nil }
+        set(a)
+    }
+    /// The mark a zone has, if any.
+    static func of(_ id: String) -> ZoneMark? {
+        chill.all[id] != nil ? chill : danger.all[id] != nil ? danger : nil
     }
 }
 
-struct ChillToggle: View {
+/// The two mark buttons on the Zone page; the marked one wears its colour.
+struct ZoneMarkButtons: View {
     let id: String
     let name: String
-    @State private var on = false
+    @State private var mark: String?
     var body: some View {
-        Button {
-            ChillZones.toggle(id, name); on = ChillZones.all[id] != nil
-        } label: {
-            Label(on ? "Chill zone" : "Mark as chill", systemImage: on ? "cup.and.saucer.fill" : "cup.and.saucer")
+        HStack(spacing: 6) {
+            ForEach([ZoneMark.chill, ZoneMark.danger], id: \.key) { m in
+                let on = mark == m.key
+                Button {
+                    m.toggle(id, name); mark = ZoneMark.of(id)?.key
+                } label: {
+                    Label(on ? m.label : m.off, systemImage: on ? m.icon + ".fill" : m.icon)
+                        .foregroundStyle(on && m.key == ZoneMark.danger.key ? m.color : Theme.A.ink)
+                }
+                .buttonStyle(.bordered).controlSize(.small)
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(on ? (m.key == ZoneMark.chill.key ? Theme.A.ink.opacity(0.35) : m.color) : .clear, lineWidth: 1.5))
+                .background(on ? m.color.opacity(m.key == ZoneMark.chill.key ? 0.9 : 0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                .help(m.help)
+            }
         }
-        .buttonStyle(.bordered).controlSize(.small)
-        .tint(on ? ChillZones.blue : nil)
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(on ? ChillZones.blue : .clear, lineWidth: 1.5))
-        .help("A place with resources where few mobs bother you: gather here with half an eye on the game.")
-        .onAppear { on = ChillZones.all[id] != nil }
-        .onChange(of: id) { _, n in on = ChillZones.all[n] != nil }
+        .onAppear { mark = ZoneMark.of(id)?.key }
+        .onChange(of: id) { _, n in mark = ZoneMark.of(n)?.key }
     }
 }
 
@@ -192,8 +215,8 @@ struct ChillToggle: View {
 struct ChillCard: View {
     let view: GameView
     var body: some View {
-        let mine = ChillZones.all
-        let more = (view.chill_candidates ?? []).filter { mine[$0.id] == nil }
+        let mine = ZoneMark.chill.all, bad = ZoneMark.danger.all
+        let more = (view.chill_candidates ?? []).filter { mine[$0.id] == nil && bad[$0.id] == nil }
         if !mine.isEmpty || !more.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 SectionTitle(text: "Chill zones")
@@ -202,8 +225,7 @@ struct ChillCard: View {
                     ForEach(mine.sorted { $0.value < $1.value }, id: \.key) { _, name in
                         Label(name, systemImage: "cup.and.saucer.fill").font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 10).padding(.vertical, 5)
-                            .foregroundStyle(ChillZones.blue)
-                            .background(ChillZones.blue.opacity(0.12), in: Capsule()).overlay(Capsule().stroke(ChillZones.blue, lineWidth: 1.5))
+                            .background(Color.white, in: Capsule()).overlay(Capsule().stroke(Theme.A.ink.opacity(0.35), lineWidth: 1.5))
                     }
                     ForEach(more, id: \.self) { z in
                         HStack(spacing: 4) {
