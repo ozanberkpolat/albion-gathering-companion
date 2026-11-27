@@ -51,5 +51,19 @@ def main(d):
             if n:
                 f.write(f"{l['id']}\t{','.join(n)}\n")
 
+    # the world map (drawn by the app, no game art): every cluster with a world map position,
+    # plus position-less ones (halls) that routes pass through
+    linked = {x for l in locs for x in (l.get('neighbours') or []) if isinstance(x, str)}
+    with open(f'{d}/worldmap.tsv', 'w') as f:
+        f.write('# id\tname\tx\ty\tsafety\tcity (1 = town)\n')
+        for l in sorted(locs, key=lambda l: l['id']):
+            pos = l.get('worldmapposition')
+            if not pos and l['id'] not in linked:
+                continue
+            name = 'Caerleon' if l['id'] == '3003' else (l.get('displayName') or l['id'])
+            x, y = (f'{pos[0]:.2f}', f'{pos[1]:.2f}') if pos else ('', '')
+            city = '1' if (l.get('type') or '').startswith('PLAYERCITY') else '0'
+            f.write(f"{l['id']}\t{name}\t{x}\t{y}\t{l.get('pvpCategory') or ''}\t{city}\n")
+
 if __name__ == '__main__':
     main(sys.argv[1])

@@ -19,6 +19,7 @@ struct SettingsView: View {
     @AppStorage("profileServer") private var server = "europe"
     @AppStorage("profileRisk") private var risk = "yellow"
     @AppStorage("profilePremium") private var premium = "auto"
+    @AppStorage("routePref") private var routePref = "safe"
 
     var body: some View {
         Form {
@@ -35,6 +36,8 @@ struct SettingsView: View {
                     Text("As the game says").tag("auto"); Text("Yes").tag("yes"); Text("No").tag("no")
                 }
                 .help("Premium halves the market tax (4% vs 8%) and gives 10,000 focus a day. Without it, the plans refine without focus.")
+                Picker("Route preference", selection: $routePref) { Text("Safe (blue only)").tag("safe"); Text("Fast (within your risk)").tag("fast") }
+                    .help("The Map page's route planner starts with this; you can switch there with one click.")
             }
             .onChange(of: resource) { _, _ in Agent.shared.sendProfile() }
             .onChange(of: style) { _, _ in Agent.shared.sendProfile() }

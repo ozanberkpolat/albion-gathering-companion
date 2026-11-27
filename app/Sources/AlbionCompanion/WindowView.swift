@@ -3,12 +3,13 @@ import SwiftUI
 /// The app window, the only surface since 2026-11-27 (menu bar panel and overlay removed):
 /// sidebar with four sections and Settings.
 enum WindowSection: String, CaseIterable, Identifiable {
-    case today, zone, earnings, guide, settings
+    case today, zone, map, earnings, guide, settings
     var id: String { rawValue }
     var title: String {
         switch self {
         case .today: "Today"
         case .zone: "Zone"
+        case .map: "Map"
         case .earnings: "Earnings"
         case .guide: "Guide"
         case .settings: "Settings"
@@ -18,6 +19,7 @@ enum WindowSection: String, CaseIterable, Identifiable {
         switch self {
         case .today: "sun.max"
         case .zone: "map"
+        case .map: "globe.europe.africa"
         case .earnings: "chart.line.uptrend.xyaxis"
         case .guide: "book"
         case .settings: "gearshape"
@@ -142,6 +144,7 @@ struct WindowView: View {
                             GatherZones(view: v)
                             GuideNow(view: v)
                         case .zone: ZonePane(view: v)
+                        case .map: WorldMapPane(view: v)
                         case .earnings: EarningsPane(view: v, restart: agent.restartSession)
                         case .guide: GuidePane(view: v)
                         case .settings: EmptyView()
