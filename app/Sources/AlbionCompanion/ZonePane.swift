@@ -153,6 +153,8 @@ struct SpawnTable: View {
 /// mobs bother you). Marked by hand (2026-11-27); stored as id -> name.
 enum ChillZones {
     static let key = "chillZones"
+    /// Chill zones wear a blue box everywhere they show (owner, 2026-11-28).
+    static let blue = Theme.safety("blue").color
     static var all: [String: String] {
         get {
             guard let d = UserDefaults.standard.data(forKey: key) else { return [:] }
@@ -178,6 +180,8 @@ struct ChillToggle: View {
             Label(on ? "Chill zone" : "Mark as chill", systemImage: on ? "cup.and.saucer.fill" : "cup.and.saucer")
         }
         .buttonStyle(.bordered).controlSize(.small)
+        .tint(on ? ChillZones.blue : nil)
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(on ? ChillZones.blue : .clear, lineWidth: 1.5))
         .help("A place with resources where few mobs bother you: gather here with half an eye on the game.")
         .onAppear { on = ChillZones.all[id] != nil }
         .onChange(of: id) { _, n in on = ChillZones.all[n] != nil }
@@ -198,7 +202,8 @@ struct ChillCard: View {
                     ForEach(mine.sorted { $0.value < $1.value }, id: \.key) { _, name in
                         Label(name, systemImage: "cup.and.saucer.fill").font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(Theme.A.good.opacity(0.15), in: Capsule()).overlay(Capsule().stroke(Theme.A.good.opacity(0.5)))
+                            .foregroundStyle(ChillZones.blue)
+                            .background(ChillZones.blue.opacity(0.12), in: Capsule()).overlay(Capsule().stroke(ChillZones.blue, lineWidth: 1.5))
                     }
                     ForEach(more, id: \.self) { z in
                         HStack(spacing: 4) {
@@ -207,7 +212,7 @@ struct ChillCard: View {
                             Text(z.hops == 0 ? "here" : "\(z.hops) away").font(.caption).foregroundStyle(Theme.A.muted)
                         }
                         .padding(.horizontal, 10).padding(.vertical, 5)
-                        .overlay(Capsule().stroke(Theme.safety("blue").color.opacity(0.6)))
+                        .overlay(Capsule().stroke(Theme.A.edge))
                     }
                 }
             }

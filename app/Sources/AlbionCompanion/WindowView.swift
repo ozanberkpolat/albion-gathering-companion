@@ -239,13 +239,17 @@ struct GatherZones: View {
                     .help("Zones whose main resource is yours, within your risk limit (Settings), nearest first. From the game files.")
                 HStack(spacing: 8) {
                     ForEach(a.zones, id: \.self) { z in
+                        let chill = ChillZones.all[z.id] != nil
                         HStack(spacing: 4) {
                             TierBadge(tier: z.tier)
+                            if chill { Image(systemName: "cup.and.saucer.fill").font(.caption).foregroundStyle(ChillZones.blue) }
                             Text(z.name).font(.subheadline)
                             Text(z.hops == 0 ? "here" : "\(z.hops) away").font(.caption).foregroundStyle(Theme.A.muted)
                         }
                         .padding(.horizontal, 10).padding(.vertical, 5)
-                        .overlay(Capsule().stroke(Theme.A.edge))
+                        .background(chill ? ChillZones.blue.opacity(0.12) : .clear, in: Capsule())
+                        .overlay(Capsule().stroke(chill ? ChillZones.blue : Theme.A.edge, lineWidth: chill ? 1.5 : 1))
+                        .help(chill ? "Your chill zone" : "")
                     }
                 }
             }
