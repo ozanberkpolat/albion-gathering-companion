@@ -34,7 +34,7 @@ and **live market prices**, in a window next to the game.
 
 | | |
 |---|---|
-| **Your profile** | Pick a resource (fiber, wood, hide, ore, stone), a style, your home city and server. Everything below follows it. |
+| **Your profile** | Pick a resource (fiber, wood, hide, ore, stone), a style, your home city, server and whether you have premium. Everything below follows it. |
 | **Where to gather** | Zones whose main resource is yours, within the risk you allow (blue and yellow by default, red if you opt in). |
 | **Your bag, priced** | Each stack: sell raw here, sell where it pays most, or refine with focus. Taxes, listing fee, station fee and teleport costs included. |
 | **Refining ladder** | Per tier, what a full 30,000 focus of buy, refine and sell needs and brings, from live prices. It marks the tier your wallet can afford. |
