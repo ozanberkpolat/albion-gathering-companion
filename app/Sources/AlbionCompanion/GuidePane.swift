@@ -142,8 +142,8 @@ struct GuidePane: View {
     private func ladder(_ rungs: [GameView.Rung]) -> some View {
         let wallet = knownWallet(view)
         let here = rungs.filter { $0.toBuy(view) <= wallet && $0.gain > 0 }.last?.tier
-        // no full run affordable: the tier whose raw you mostly own already (bank + bag)
-        let yours = here == nil ? rungs.filter { $0.gain > 0 && owned($0) * 2 >= $0.raw_needed }.last?.tier : nil
+        // above it: the tier whose raw you mostly own already (bank + bag), with the silver still missing
+        let yours = rungs.filter { $0.gain > 0 && $0.tier > (here ?? 0) && owned($0) * 2 >= $0.raw_needed }.last?.tier
         return VStack(alignment: .leading, spacing: 8) {
             SectionTitle(text: "Refining ladder (30,000 focus)")
                 .help("Buy the raw in \(view.advice?.bonus_city ?? "the bonus city"), refine with focus there, sell there; fees included. Live prices. Your wallet: \(compact(wallet)) (last seen); fiber in your bank and bag is taken off; open sell orders are not counted.")
