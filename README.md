@@ -41,7 +41,7 @@ and **live market prices**, in a window next to the game.
 | **Daily checklist** | Built from your style and ticked by itself from the game: gathered, banked, sold, bonus-city visit, island. |
 | **Your own map** | Where *you* harvested in this zone over all sessions, with the areas that paid best. Enchanted finds in their in-game colours. |
 | **Earnings** | This session, today and this week: time, units, silver per hour, wallet change, fame. Plus a bank ledger. |
-| **Haul route** | On haul days, an all-blue walking route from home to your resource's bonus city, step by step. |
+| **Routes** | On haul days, the walk from home to your resource's bonus city: safe (all blue) and, when shorter, fast (through yellow). Trade routes show both too. |
 
 | Your own map | Your bag, priced |
 |---|---|

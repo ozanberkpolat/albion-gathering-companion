@@ -161,24 +161,42 @@ struct WindowView: View {
     }
 }
 
-/// Bank and haul style, on a bonus day: where you are on the blue walk between home and the
-/// resource's bonus city.
+/// Bank and haul style, on a bonus day: the walk between home and the resource's bonus city,
+/// safe (blue only) and, when shorter, fast (through yellow; red only if your risk allows it).
 struct RouteCard: View {
     let view: GameView
     var body: some View {
-        if Profile.current.style == "haul", DailyTasks.lymhurstDay, let w = view.walk, let at = w.at {
-            let hops = w.steps.count - 1
-            VStack(alignment: .leading, spacing: 8) {
+        if Profile.current.style == "haul", DailyTasks.lymhurstDay, let w = view.walk {
+            VStack(alignment: .leading, spacing: 10) {
                 SectionTitle(text: "Route to \(w.to)")
-                Text(at == hops ? "You are in \(w.to)." : at == 0 ? "\(hops) zones, all blue. First: \(w.next ?? "?")" : "\(at) of \(hops), next: \(w.next ?? "?")")
-                    .font(.headline)
-                HStack(spacing: 3) {
-                    ForEach(Array(w.steps.enumerated()), id: \.offset) { i, _ in
-                        Capsule().fill(i <= at ? Theme.safety("blue").color : Theme.A.edge).frame(height: 5)
-                    }
+                if let s = w.safe { leg("Safe", s, w.to, Theme.safety("blue").color, "all blue, no full loot") }
+                if let f = w.fast {
+                    let risky = Set(f.steps.map(\.safety)).contains("red") ? "through red: full loot" : "through yellow: flagged players can attack, no full loot"
+                    leg("Fast", f, w.to, Theme.safety("yellow").color, risky)
                 }
             }
             .card(Theme.safety("blue").color.opacity(0.5))
+        }
+    }
+
+    private func leg(_ name: String, _ l: GameView.Leg, _ to: String, _ color: Color, _ note: String) -> some View {
+        let hops = l.steps.count - 1
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(name).font(.headline).foregroundStyle(color)
+                if let at = l.at {
+                    Text(at == hops ? "You are in \(to)." : "\(at) of \(hops), next: \(l.next ?? "?")").font(.headline)
+                } else {
+                    Text("\(hops) zones, first: \(l.steps.dropFirst().first?.name ?? "?")").font(.headline)
+                }
+                Text(note).font(.caption).foregroundStyle(Theme.A.muted)
+            }
+            HStack(spacing: 3) {
+                ForEach(Array(l.steps.enumerated()), id: \.offset) { i, s in
+                    Capsule().fill(i <= (l.at ?? -1) ? color : Theme.safety(s.safety).color.opacity(s.safety == "city" ? 0.2 : 0.35)).frame(height: 5)
+                        .help(s.name)
+                }
+            }
         }
     }
 }

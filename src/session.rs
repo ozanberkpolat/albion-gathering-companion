@@ -728,27 +728,33 @@ impl Session {
     /// The blue walk between home and the resource's bonus city for carrying it: towards the bonus city until
     /// it was visited today (`been`), then back home. Markets count as their city. None while
     /// the zone is unknown.
-    pub fn walk(&self, data: &GameData, home: &str, bonus: &str, been: bool) -> Option<Walk> {
+    /// The haul walk between home and the bonus city (back home once you have been there):
+    /// the safe leg (blue only) and, when it is shorter, the fast leg (up to `risk`).
+    pub fn walk(&self, data: &GameData, home: &str, bonus: &str, been: bool, risk: &str) -> Option<Walk> {
         let id = |name: &str| crate::gamedata::CITY_IDS.iter().find(|c| c.0 == name).map(|c| c.1.to_string());
         if home == bonus {
             return None;
         }
         let (from, to) = if been { (bonus, home) } else { (home, bonus) };
-        let path = data.blue_path(&id(from)?, &id(to)?)?;
-        let here = self.zone.as_ref()?;
-        let name = data.zone_name(here);
-        let here = id(name.trim_end_matches(" Market")).unwrap_or_else(|| here.clone());
-        let at = path.iter().position(|z| *z == here);
-        let steps: Vec<WalkStep> = path
-            .iter()
-            .map(|z| WalkStep { name: data.zone_name(z), safety: data.zones.get(z).map_or("city".into(), |p| p.safety.clone()) })
-            .collect();
-        Some(Walk {
-            to: to.into(),
-            next: at.and_then(|i| steps.get(i + 1)).map(|s| s.name.clone()),
-            at,
-            steps,
-        })
+        let (a, b) = (id(from)?, id(to)?);
+        let here = self.zone.as_ref().map(|z| {
+            let name = data.zone_name(z);
+            id(name.trim_end_matches(" Market")).unwrap_or_else(|| z.clone())
+        });
+        let leg = |path: Vec<String>| {
+            let at = here.as_ref().and_then(|h| path.iter().position(|z| z == h));
+            let steps: Vec<WalkStep> = path
+                .iter()
+                .map(|z| WalkStep { name: data.zone_name(z), safety: data.zones.get(z).map_or("city".into(), |p| p.safety.clone()) })
+                .collect();
+            Leg { next: at.and_then(|i| steps.get(i + 1)).map(|s| s.name.clone()), at, steps }
+        };
+        let safe = data.blue_path(&a, &b).map(leg);
+        let fast = data.path(&a, &b, risk).filter(|f| safe.as_ref().is_none_or(|s| f.len() < s.steps.len())).map(leg);
+        if safe.is_none() && fast.is_none() {
+            return None;
+        }
+        Some(Walk { to: to.into(), safe, fast })
     }
 
     /// This session's dungeon and Mists runs, one per instance id.
@@ -1284,7 +1290,16 @@ pub struct ZoneRef {
 #[derive(Debug, Serialize)]
 pub struct Walk {
     pub to: String,
+    /// Blue zones only.
+    pub safe: Option<Leg>,
+    /// Fewer map changes through yellow (red only when the profile allows it); only when shorter.
+    pub fast: Option<Leg>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Leg {
     pub steps: Vec<WalkStep>,
+    /// Where you are on it, when you are on it.
     pub at: Option<usize>,
     pub next: Option<String>,
 }

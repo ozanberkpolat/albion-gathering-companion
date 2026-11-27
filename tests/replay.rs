@@ -193,9 +193,15 @@ fn harvests_have_zone_and_position_and_bag_advice() {
     assert!(a.zones.first().is_some_and(|z| z.name == "Windripple Fen" && z.hops == 0), "{:?}", a.zones);
     assert!(a.zones.iter().all(|z| data.zones[&z.id].safety == "blue"));
     // the blue walk Thetford -> Lymhurst: 14 map changes, all blue, starting where we stand
-    let w = s.walk(&data, "Thetford", "Lymhurst", false).unwrap();
-    assert_eq!((w.steps.len(), w.at, w.next.as_deref()), (15, Some(0), Some("Chillhag")));
-    assert!(w.steps[1..14].iter().all(|z| z.safety == "blue"));
+    let w = s.walk(&data, "Thetford", "Lymhurst", false, "yellow").unwrap();
+    let safe = w.safe.as_ref().unwrap();
+    assert_eq!((safe.steps.len(), safe.at, safe.next.as_deref()), (15, Some(0), Some("Chillhag")));
+    assert!(safe.steps[1..14].iter().all(|z| z.safety == "blue"));
+    // the fast walk through yellow is shorter and never leaves blue/yellow
+    let fast = w.fast.as_ref().expect("a shorter blue/yellow walk");
+    assert!(fast.steps.len() < 15 && fast.steps.iter().all(|z| ["blue", "yellow", "city"].contains(&z.safety.as_str())), "{:?}", fast.steps);
+    eprintln!("fast walk: {} maps", fast.steps.len() - 1);
+    assert!(s.walk(&data, "Thetford", "Lymhurst", false, "blue").unwrap().fast.is_none());
     // today: the town visit carries wallet and bag, so its earnings can be told
     let t = s.today(&[], &data, Some(&p), 0.0, "FIBER");
     let th = t.town_visits.iter().find(|r| r.name == "Thetford").unwrap();

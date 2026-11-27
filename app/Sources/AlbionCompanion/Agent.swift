@@ -57,7 +57,8 @@ struct GameView: Decodable {
     let bank_value: Int?
     struct Period: Decodable { let sessions: Int; let seconds: Int; let units: Int; let value: Int?; let fame: Int; let kill_fame: Int; let looted_silver: Int; let per_hour: Int?; let fame_per_hour: Int?; let wallet: Int }
     struct Periods: Decodable { let session: Period; let today: Period; let week: Period }
-    struct Walk: Decodable { let to: String; let steps: [WalkStep]; let at: Int?; let next: String? }
+    struct Walk: Decodable { let to: String; let safe: Leg?; let fast: Leg? }
+    struct Leg: Decodable { let steps: [WalkStep]; let at: Int?; let next: String? }
     struct WalkStep: Decodable { let name: String; let safety: String }
     struct TownDay: Decodable, Hashable { let name: String; let wallet: Int; let bag: Int? }
     struct Today: Decodable { let units: Int; let town_gain: Int; let banked: Int?; let towns: [String]?; let town_visits: [TownDay]?; let island_visits: Int; let island_minutes: Int; let runs: Int; let silver: Int? }
@@ -131,7 +132,7 @@ struct GameView: Decodable {
     struct Trade: Decodable, Hashable {
         let id: String; let name: String; let tier: Int; let enchant: Int
         let buy_city: String; let buy: Int; let sell_city: String; let how: String; let sell: Int
-        let net: Int; let roi: Double; let net_per_kg: Double; let kg: Double; let teleport: Int?; let volume: Int?; let hops: Int?; let age_min: Int
+        let net: Int; let roi: Double; let net_per_kg: Double; let kg: Double; let teleport: Int?; let volume: Int?; let hops: Int?; let safe_hops: Int?; let age_min: Int
     }
 
     struct MapPoint: Decodable, Hashable { let x: Double; let y: Double; let kind: String; let tier: Int; let enchant: Int?; let amount: Int; let now: Bool }

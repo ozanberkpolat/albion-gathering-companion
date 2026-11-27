@@ -41,6 +41,8 @@ pub struct Trade {
     pub volume: Option<u64>,
     /// Map changes on the blue/yellow walking route, when there is one (shown, not costed).
     pub hops: Option<u8>,
+    /// Map changes on the blue-only route (the app's profile sets `hops` to its risk limit).
+    pub safe_hops: Option<u8>,
     /// Age of the older of the two quotes, minutes.
     pub age_min: i64,
 }
@@ -89,6 +91,7 @@ pub fn routes(data: &GameData, prices: &Prices, premium: bool, now: i64, from: O
                     teleport,
                     volume: prices.volume(id, b).map(|v| v.per_day),
                     hops,
+                    safe_hops: None,
                     age_min: (now - ask.seen.min(q.seen)) / 60,
                 });
             }

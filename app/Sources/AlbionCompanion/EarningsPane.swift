@@ -167,7 +167,7 @@ struct TradeList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionTitle(text: "Trade routes")
-                .help("Per unit, after tax, listing fee and teleport fee. Instant: sell into the buy order. Order: list and wait. Prices up to 4 hours old.")
+                .help("Per unit, after tax, listing fee and teleport fee. Safe: walking through blue zones only. Fast: fewer maps through yellow (red only if your risk setting allows it); trade goods are full loot in red. Instant: sell into the buy order. Order: list and wait. Prices up to 4 hours old.")
             if view.trades.isEmpty {
                 Text("No route above 5% with fresh prices.").foregroundStyle(Theme.A.muted)
             } else {
@@ -178,6 +178,8 @@ struct TradeList: View {
                                 TierBadge(tier: t.tier)
                                 Text(t.enchant > 0 ? "\(t.name) .\(t.enchant)" : t.name).lineLimit(1)
                                 Text("\(t.buy_city) → \(t.sell_city), \(t.how == "instant" ? "instant" : "order")").font(.caption).foregroundStyle(Theme.A.muted)
+                                if let s = t.safe_hops { Text("safe \(s) maps").font(.caption).foregroundStyle(Theme.safety("blue").color) }
+                                if let f = t.hops, f < (t.safe_hops ?? .max) { Text("fast \(f) maps").font(.caption).foregroundStyle(Theme.safety("yellow").color) }
                             }
                         } trailing: {
                             Text("+\(formatted(t.net))").font(.headline).foregroundStyle(Theme.silver)

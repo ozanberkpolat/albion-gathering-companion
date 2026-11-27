@@ -194,7 +194,15 @@ impl GameData {
     /// Shortest walk from `a` to `b` through blue zones only (cities allowed): full-loot free,
     /// for carrying goods. Cluster ids, both ends included.
     pub fn blue_path(&self, a: &str, b: &str) -> Option<Vec<String>> {
-        let ok = |id: &str| CITY_IDS.iter().any(|c| c.1 == id) || self.zones.get(id).is_some_and(|z| z.safety == "blue");
+        self.path(a, b, "blue")
+    }
+
+    /// Shortest walk from `a` to `b` through zones no riskier than `max` (blue, yellow or red;
+    /// black never). Cluster ids, both ends included.
+    pub fn path(&self, a: &str, b: &str, max: &str) -> Option<Vec<String>> {
+        let rank = |s: &str| ["blue", "yellow", "red"].iter().position(|x| *x == s);
+        let limit = rank(max)?;
+        let ok = |id: &str| CITY_IDS.iter().any(|c| c.1 == id) || self.zones.get(id).and_then(|z| rank(&z.safety)).is_some_and(|r| r <= limit);
         let mut prev: HashMap<String, String> = HashMap::new();
         let mut queue = std::collections::VecDeque::from([a.to_string()]);
         prev.insert(a.to_string(), String::new());

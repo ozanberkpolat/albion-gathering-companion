@@ -387,7 +387,14 @@ fn emit(s: &Session, past: &[Session], data: &GameData, capture: &str, prices: O
     view.premium_info = Some(albioncore::premium::info(s, past, data, prices, premium_gold, station_price, focus_tier, now()));
     let today = s.today(past, data, prices, day_start(now()), &profile.resource);
     let bonus = profile.bonus_city();
-    view.walk = s.walk(data, &profile.home, bonus, today.towns.iter().any(|t| t == bonus));
+    view.walk = s.walk(data, &profile.home, bonus, today.towns.iter().any(|t| t == bonus), &profile.risk);
+    // trade routes: the fast walk within the profile's risk and the safe (blue) one
+    let city = |n: &str| albioncore::gamedata::CITY_IDS.iter().find(|c| c.0 == n).map(|c| c.1);
+    let hops = |a: &str, b: &str, max: &str| Some(data.path(city(a)?, city(b)?, max)?.len().saturating_sub(1) as u8);
+    for t in &mut view.trades {
+        t.hops = hops(&t.buy_city, &t.sell_city, &profile.risk);
+        t.safe_hops = hops(&t.buy_city, &t.sell_city, "blue");
+    }
     view.chill_candidates = s.chill_candidates(data, &profile.resource);
     let opt = albioncore::profit::Options { premium: s.premium_until.is_some_and(|u| u > now()), station_price, focus_mult: data.focus_mult };
     let fee = |id: &str, n: u64, a: &str, b: &str| albioncore::travel::fee(data, id, n, a, b).unwrap_or(0);
