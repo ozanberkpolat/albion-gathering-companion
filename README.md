@@ -19,6 +19,9 @@ table from the game files.
 
 ## What it does and does not do
 
+- **It is not a bot.** It never plays for you: no auto-gathering, no auto-farming, no walking,
+  no clicks, no key presses, no macros. Every action in the game is yours; the app only reads
+  and advises, in its own window.
 - **Passive only.** It reads the game's own network traffic on UDP port 5056, like the
   [Albion Data Project](https://www.albion-online-data.com) client and damage meters do.
 - It **never** reads game memory, sends input, automates play, modifies traffic, or draws over
