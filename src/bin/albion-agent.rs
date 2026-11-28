@@ -51,6 +51,8 @@ enum Input {
 const PRICE_REFRESH: Duration = Duration::from_secs(10 * 60);
 /// At most one fetch this often (the Albion Data Project rate-limits).
 const PRICE_MIN_GAP: Duration = Duration::from_secs(30);
+/// After an app restart within this many seconds of the last game traffic, the saved zone is kept.
+const KEEP_ZONE_SECS: f64 = 10.0 * 60.0;
 
 fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64
@@ -140,8 +142,18 @@ fn main() {
     drop(tx);
 
     // The saved zone may be stale (the player moved while the app was off): wait for a Join.
+    // A short gap (an update, a relaunch) keeps it: nobody changes maps that often, and the
+    // owner would rather not change map just to be found again (2026-11-28).
     let mut session = state_dir.as_ref().and_then(|d| load(d)).unwrap_or_default();
-    session.forget_zone();
+    if session.last_ts.is_none_or(|t| now() as f64 - t > KEEP_ZONE_SECS) {
+        session.forget_zone();
+    } else {
+        session.forget_player();
+        // an earlier restart may have dropped it already: the last zone entered is where you are
+        if session.zone.is_none() {
+            session.zone = session.visits.last().map(|v| v.zone.clone());
+        }
+    }
     let mut past = state_dir.as_ref().map(|d| load_past(d)).unwrap_or_default();
     let mut capture = if mode == "replay" { "replay".to_string() } else { "no-capture".to_string() };
     let mut stream = pcap::Stream::default();

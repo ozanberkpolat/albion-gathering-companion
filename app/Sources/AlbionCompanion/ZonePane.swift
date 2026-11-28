@@ -23,7 +23,7 @@ struct ZonePane: View {
                 }
             }
         } else {
-            Text("Zone unknown: change map once.").foregroundStyle(Theme.A.muted)
+            Text("Zone unknown: change map once (after a long break the app cannot know where you are).").foregroundStyle(Theme.A.muted)
         }
     }
 

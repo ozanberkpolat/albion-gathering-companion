@@ -529,6 +529,11 @@ impl Session {
 
     /// After a restart of the app or a long pause the player may be elsewhere (and have a new
     /// object id): show no zone until the next Join.
+    /// Keeps the zone but not the object id (it is learnt again from the next fame or loot).
+    pub fn forget_player(&mut self) {
+        self.own_id = None;
+    }
+
     pub fn forget_zone(&mut self) {
         self.zone = None;
         self.own_id = None;
