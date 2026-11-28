@@ -14,7 +14,7 @@ struct ZonePane: View {
                         .font(.headline).card(Theme.A.gold.opacity(0.5))
                 }
                 if let h = view.here_before { HistoryCard(summary: h) }
-                if let m = view.map { MiniMap(map: m, height: 460, biome: zone.profile?.biome) }
+                if let m = view.map { MiniMap(map: m, height: 460, biome: zone.profile?.biome, zone: zone.id) }
                 if let p = zone.profile {
                     HStack(alignment: .top, spacing: 16) {
                         resources(p).frame(maxWidth: .infinity, alignment: .leading)
