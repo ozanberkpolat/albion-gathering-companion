@@ -357,3 +357,16 @@ fn pve_capture_kills() {
     assert_eq!((z.kills, z.fame, z.fame_per_kill, z.loot_silver), (2, 8885, Some(4442), 2235));
     assert_eq!(v.fame, 8957); // kill + gathering fame
 }
+
+#[test]
+#[ignore = "needs a game capture in tests/fixtures/ (not shipped: it holds other players' names)"]
+fn focus_update_sets_focus_left() {
+    use albioncore::photon::{Kind, Message, Value};
+    use std::collections::HashMap;
+    let mut s = albioncore::Session::default();
+    // money update adopts the own id (7) before the first map change
+    s.apply(1.0, &Message { kind: Kind::Event, code: Some(81), params: HashMap::from([(0, Value::Int(7)), (1, Value::Int(10_000))]) });
+    s.apply(2.0, &Message { kind: Kind::Event, code: Some(10), params: HashMap::from([(0, Value::Int(7)), (2, Value::Float(-120.0)), (3, Value::Float(29_880.0))]) });
+    s.apply(3.0, &Message { kind: Kind::Event, code: Some(10), params: HashMap::from([(0, Value::Int(8)), (3, Value::Float(5.0))]) });
+    assert_eq!(s.focus, Some((29_880.0, 2.0)));
+}

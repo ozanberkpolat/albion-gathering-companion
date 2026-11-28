@@ -31,6 +31,10 @@ pub const EV_NEW_SIMPLE_ITEM: i64 = 32; // 0 object id, 1 item index, 2 quantity
 /// equipment 37. Without them a bag of tools looked like an unreadable bag.
 pub const EV_NEW_OTHER_ITEMS: [i64; 5] = [30, 33, 35, 36, 37];
 pub const EV_HARVEST_FINISHED: i64 = 61;
+/// CraftingFocusUpdate: 0 actor id, 2 change, 3 focus left (floats). Sent when focus changes
+/// (AFM source; not yet seen in our own captures, 2026-11-28).
+pub const EV_FOCUS_UPDATE: i64 = 10;
+pub const FOCUS_LEFT: u8 = 3;
 pub const EV_UPDATE_MONEY: i64 = 81;
 pub const EV_UPDATE_FAME: i64 = 82;
 /// UpdateFame param present only on kill fame (2026-11-27 PvE capture: 2 own kills, each

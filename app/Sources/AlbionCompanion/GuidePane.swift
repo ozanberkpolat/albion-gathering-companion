@@ -186,6 +186,7 @@ struct GuidePane: View {
             VStack(alignment: .leading, spacing: 8) {
                 SectionTitle(text: view.premium == false ? "Next refining run in \(a.bonus_city)" : "Next focus run in \(a.bonus_city)")
                     .help("The most profitable rung your wallet covers. Premium gives 10,000 focus a day, capped at 30,000.")
+                if let line = focusLine(view) { Text(line).font(.subheadline).foregroundStyle(Theme.A.muted) }
                 NumberedStep(n: 1, title: "Buy \(formatted(max(0, r.raw_needed - owned(r)))) T\(r.tier) \(p.noun)" + (r.lower_needed > 0 ? " and \(formatted(r.lower_needed)) T\(r.tier - 1) refined" : ""),
                              detail: owned(r) > 0 ? "you have \(formatted(min(owned(r), r.raw_needed))) of the \(formatted(r.raw_needed)) \(p.noun) (bank, bag); buy the rest in \(a.bonus_city)" : "in \(a.bonus_city), or bring your own", value: signed(-r.toBuy(view)), valueColor: Theme.A.muted)
                 NumberedStep(n: 2, title: view.premium == false ? "Refine \(formatted(r.crafts))" : "Refine \(formatted(r.crafts)) with focus", detail: view.premium == false ? "36.7% return in \(a.bonus_city), no focus without premium" : "53.9% return in \(a.bonus_city)")
@@ -258,4 +259,20 @@ struct GuidePane: View {
 @MainActor func knownWallet(_ v: GameView) -> Int {
     if let s = v.today?.silver { UserDefaults.standard.set(s, forKey: "lastWallet"); return s }
     return UserDefaults.standard.integer(forKey: "lastWallet")
+}
+
+/// Focus now: what the game last said (it sends focus only when it changes), plus premium's
+/// 10,000 a day since, capped at 30,000.
+func focusNow(_ v: GameView) -> (left: Int, seen: Date, grown: Bool)? {
+    guard let f = v.focus, f.count == 2 else { return nil }
+    let seen = Date(timeIntervalSince1970: f[1])
+    guard v.premium_info?.active == true else { return (Int(f[0]), seen, false) }
+    let grown = min(30_000, f[0] + Date().timeIntervalSince(seen) / 86400 * 10_000)
+    return (Int(grown), seen, Int(grown) > Int(f[0]))
+}
+
+func focusLine(_ v: GameView) -> String? {
+    guard let f = focusNow(v) else { return "Focus left: not seen yet. The game sends it when you spend focus." }
+    let when = f.seen.formatted(date: Calendar.current.isDateInToday(f.seen) ? .omitted : .abbreviated, time: .shortened)
+    return f.grown ? "Focus: ~\(formatted(f.left)) (\(when) last seen, plus premium's daily focus since)" : "Focus: \(formatted(f.left)) (\(when))"
 }

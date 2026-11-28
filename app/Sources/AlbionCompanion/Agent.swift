@@ -167,6 +167,8 @@ struct GameView: Decodable {
     }
     let journals: [Journal]?
     let bank_kg: Double?
+    /// [focus left, epoch seconds]: the newest the game sent (only when focus changes).
+    let focus: [Double]?
 }
 
 /// Runs the bundled albion-agent as a child process and publishes its latest view.

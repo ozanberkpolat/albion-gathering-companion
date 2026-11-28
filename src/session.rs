@@ -40,6 +40,9 @@ pub struct Session {
     /// Premium expiry, epoch seconds (from Join).
     #[serde(default)]
     pub premium_until: Option<i64>,
+    /// Focus left and when the game said so (CraftingFocusUpdate, only when focus changes).
+    #[serde(default)]
+    pub focus: Option<(f64, f64)>,
     /// Every own harvest with where it happened.
     #[serde(default)]
     pub harvests: Vec<Harvest>,
@@ -312,6 +315,20 @@ impl Session {
                     }
                 }
                 true
+            }
+            (Kind::Event, Some(EV_FOCUS_UPDATE)) => {
+                let left = match m.params.get(&FOCUS_LEFT) {
+                    Some(Value::Float(f)) => Some(*f),
+                    Some(Value::Int(i)) => Some(*i as f64),
+                    _ => None,
+                };
+                match (self.is_me(m), left) {
+                    (true, Some(f)) if f >= 0.0 => {
+                        self.focus = Some((f, ts));
+                        true
+                    }
+                    _ => false,
+                }
             }
             (Kind::Event, Some(EV_UPDATE_MONEY)) => {
                 self.adopt(m);
@@ -1081,6 +1098,7 @@ impl Session {
             bank: None,
             bank_value: None,
             bank_kg: 0.0,
+            focus: None,
             bag_source: if self.inventory.known() { "inventory" } else { "session" }.into(),
             inventory: self.inventory.known().then(|| self.inventory.contents().iter().map(item).collect()),
             map: self.zone.as_ref().and_then(|z| {
@@ -1621,6 +1639,8 @@ pub struct View {
     pub bank_value: Option<i64>,
     /// Set by the agent: kg of what is in the bank (items with a known weight), for the haul.
     pub bank_kg: f64,
+    /// Set by the agent: the newest (focus left, epoch seconds) the game sent, any session.
+    pub focus: Option<(f64, f64)>,
 }
 
 #[derive(Debug, Serialize)]

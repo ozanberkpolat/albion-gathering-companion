@@ -412,6 +412,7 @@ fn emit(s: &Session, past: &[Session], data: &GameData, capture: &str, prices: O
     let ledger = albioncore::session::bank_ledger(&all, data);
     view.bank_value = prices.map(|p| ledger.iter().filter(|(_, n)| **n > 0).filter_map(|(i, n)| Some(p.best(&data.items.get(i)?.id)?.1.sell_min as i64 * n)).sum());
     view.bank_kg = ledger.iter().filter(|(_, n)| **n > 0).filter_map(|(i, n)| Some(data.travel.get(&data.items.get(i)?.id)?.0 * *n as f64)).sum();
+    view.focus = all.iter().filter_map(|x| x.focus).max_by(|a, b| a.1.total_cmp(&b.1));
     view.bank = Some(
         ledger
             .iter()
