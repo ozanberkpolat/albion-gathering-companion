@@ -408,3 +408,24 @@ fn first_harvest_counts_once_the_player_is_known() {
     s.apply(2.0, &Message { kind: Kind::Event, code: Some(82), params: HashMap::from([(0, Value::Int(7)), (2, Value::Int(100_000))]) });
     assert_eq!(s.gathered.get(&1055), Some(&3));
 }
+
+/// 2026-11-26: T4 fiber refining 2,565 of 3,713 fame (event 153), T4 gathering in progress too.
+#[test]
+#[ignore = "needs a game capture in tests/fixtures/ (not shipped: it holds other players' names)"]
+fn destiny_progress_gives_the_next_unlocks() {
+    use albioncore::{gamedata::GameData, pcap, Decoder, Session};
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let data = GameData::load(&dir.join("data")).unwrap();
+    let bytes = std::fs::read(dir.join("tests/fixtures/spike-2026-11-26.pcap")).unwrap();
+    let (mut dec, mut s) = (Decoder::new(), Session::default());
+    for r in pcap::records(&bytes).unwrap() {
+        let Some(d) = pcap::frame(r.skip, r.ts, &r.frame, 5056) else { continue };
+        for m in dec.feed(d.server, d.payload) {
+            s.apply(d.ts, &m);
+        }
+    }
+    let u = data.next_unlocks("FIBER", &s.destiny, &s.destiny_levels, &s.destiny_progress);
+    let refine = u.iter().find(|x| x.kind == "refine").unwrap();
+    assert_eq!((refine.tier, refine.fame, refine.needed), (4, 2565.0, 3713.0));
+    assert!(u.iter().any(|x| x.kind == "gather" && x.tier == 4));
+}

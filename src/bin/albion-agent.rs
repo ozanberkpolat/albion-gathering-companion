@@ -421,6 +421,7 @@ fn emit(s: &Session, past: &[Session], data: &GameData, capture: &str, prices: O
     // the ladder only offers tiers your Destiny Board lets you refine
     let board = all.iter().rev().find(|x| !x.destiny.is_empty());
     view.refine_max = board.and_then(|b| data.refine_max(&profile.resource, &b.destiny, &b.destiny_levels));
+    view.unlocks = board.map_or_else(Vec::new, |b| data.next_unlocks(&profile.resource, &b.destiny, &b.destiny_levels, &b.destiny_progress));
     if let (Some(max), Some(a)) = (view.refine_max, view.advice.as_mut()) {
         a.ladder.retain(|r| r.tier <= max);
     }

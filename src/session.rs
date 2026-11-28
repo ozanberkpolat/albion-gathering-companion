@@ -53,6 +53,9 @@ pub struct Session {
     pub destiny: Vec<i64>,
     #[serde(default)]
     pub destiny_levels: Vec<i64>,
+    /// Destiny Board nodes in progress: (node index, share of the level done, fame in it).
+    #[serde(default)]
+    pub destiny_progress: Vec<(i64, f64, f64)>,
     /// Every own harvest with where it happened.
     #[serde(default)]
     pub harvests: Vec<Harvest>,
@@ -333,6 +336,23 @@ impl Session {
                     }
                 }
                 true
+            }
+            (Kind::Event, Some(EV_DESTINY_PROGRESS)) => {
+                let ids = ints(m.params.get(&1));
+                let share = |i: usize| match m.params.get(&3) {
+                    Some(Value::Array(a)) => match a.get(i) { Some(Value::Float(f)) => *f, Some(Value::Int(n)) => *n as f64, _ => 0.0 },
+                    _ => 0.0,
+                };
+                let fame = |i: usize| match m.params.get(&4) {
+                    Some(Value::Array(a)) => a.get(i).and_then(Value::str).map_or(0.0, |s| s.trim_matches(|c: char| !c.is_ascii_digit()).parse::<f64>().unwrap_or(0.0) / 10_000.0),
+                    _ => 0.0,
+                };
+                let v: Vec<(i64, f64, f64)> = ids.iter().enumerate().map(|(i, id)| (*id, share(i), fame(i))).collect();
+                let changed = !v.is_empty() && v != self.destiny_progress;
+                if changed {
+                    self.destiny_progress = v;
+                }
+                changed
             }
             (Kind::Event, Some(EV_DESTINY)) => {
                 // sent only to its owner; the actor id is not checked (it differs from the object id)
@@ -1139,6 +1159,7 @@ impl Session {
             bank_kg: 0.0,
             focus: None,
             refine_max: None,
+            unlocks: Vec::new(),
             bag_source: if self.inventory.known() { "inventory" } else { "session" }.into(),
             inventory: self.inventory.known().then(|| self.inventory.contents().iter().map(item).collect()),
             map: self.zone.as_ref().and_then(|z| {
@@ -1591,6 +1612,16 @@ pub struct ZoneView {
     pub profile: Option<Zone>,
 }
 
+/// The next tier of a gathering or refining node still to open.
+#[derive(Debug, Serialize, Clone, PartialEq)]
+pub struct Unlock {
+    /// "gather" or "refine".
+    pub kind: &'static str,
+    pub tier: u8,
+    pub fame: f64,
+    pub needed: f64,
+}
+
 /// One JSON line per change, read by the Swift app.
 #[derive(Debug, Serialize)]
 pub struct View {
@@ -1684,6 +1715,9 @@ pub struct View {
     /// Set by the agent: highest tier of the profile's resource you can refine (Destiny Board),
     /// None until the game sent the board (one map change).
     pub refine_max: Option<u8>,
+    /// Set by the agent: the next gathering and refining tier of the profile's resource still to
+    /// open, with the fame done and needed (Destiny Board progress).
+    pub unlocks: Vec<Unlock>,
 }
 
 #[derive(Debug, Serialize)]

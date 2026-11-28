@@ -204,6 +204,27 @@ impl GameData {
         Some((4..=8).filter(|t| open.contains(&format!("CRAFT_REFINE_{resource}_T{t}").as_str())).max().unwrap_or(3))
     }
 
+    /// The lowest gathering and refining tier of `resource` not open yet (listed at level 0),
+    /// with the fame done toward it and the fame it needs.
+    pub fn next_unlocks(&self, resource: &str, nodes: &[i64], levels: &[i64], progress: &[(i64, f64, f64)]) -> Vec<crate::session::Unlock> {
+        let mut out = Vec::new();
+        for (kind, prefix) in [("gather", "GATHER"), ("refine", "CRAFT_REFINE")] {
+            let next = nodes.iter().zip(levels).filter(|(_, l)| **l == 0).filter_map(|(i, _)| {
+                let name = self.destiny.get(*i as usize)?;
+                let tier: u8 = name.strip_prefix(&format!("{prefix}_{resource}_T"))?.parse().ok()?;
+                Some((*i, tier))
+            }).min_by_key(|x| x.1);
+            if let Some((i, tier)) = next {
+                if let Some((_, share, fame)) = progress.iter().find(|p| p.0 == i) {
+                    if *share > 0.0 {
+                        out.push(crate::session::Unlock { kind, tier, fame: fame.round(), needed: (fame / share).round() });
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// Open-world zones within `max_hops` map changes of `from`, with their distance.
     /// Shortest walk from `a` to `b` through blue zones only (cities allowed): full-loot free,
     /// for carrying goods. Cluster ids, both ends included.

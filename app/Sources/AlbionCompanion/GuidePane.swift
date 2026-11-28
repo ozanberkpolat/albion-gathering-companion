@@ -119,6 +119,7 @@ struct GuidePane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
+            UnlocksCard(view: view)
             if let rungs = view.advice?.ladder, !rungs.isEmpty { ladder(rungs) }
             focusPlan
             if let g = Guide.shared {
@@ -277,4 +278,41 @@ func focusLine(_ v: GameView) -> String? {
     guard let f = focusNow(v) else { return "Focus left: not seen yet. The game sends it when you spend focus." }
     let when = f.seen.formatted(date: Calendar.current.isDateInToday(f.seen) ? .omitted : .abbreviated, time: .shortened)
     return f.grown ? "Focus: ~\(formatted(f.left)) (\(when) last seen, plus premium's daily focus since)" : "Focus: \(formatted(f.left)) (\(when))"
+}
+
+/// The next gathering and refining tier of your resource still to open: fame done, fame needed,
+/// and the hours that takes at this week's pace (the game sends it on every map change).
+struct UnlocksCard: View {
+    let view: GameView
+    var body: some View {
+        let us = view.unlocks ?? []
+        if !us.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                SectionTitle(text: "Next unlocks")
+                    .help("From your Destiny Board, sent by the game on every map change. Hours: this week's fame per hour of play (kill fame left out for gathering).")
+                ForEach(us, id: \.self) { u in
+                    let share = u.needed > 0 ? u.fame / u.needed : 0
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("T\(u.tier) \(Profile.current.noun) \(u.kind == "gather" ? "gathering" : "refining")").font(.headline)
+                            Spacer()
+                            Text("\(formatted(Int(u.fame))) / \(formatted(Int(u.needed))) fame").monospacedDigit()
+                        }
+                        ProgressView(value: min(share, 1)).tint(Theme.A.gold)
+                        if let h = hours(u) { Text(h).font(.caption).foregroundStyle(Theme.A.muted) }
+                    }
+                }
+            }
+            .card()
+        }
+    }
+
+    /// "~14 h of gathering at this week's pace".
+    private func hours(_ u: GameView.Unlock) -> String? {
+        guard u.kind == "gather", let w = view.periods?.week, w.seconds > 600 else { return nil }
+        let perHour = Double(max(w.fame - w.kill_fame, 0)) / (Double(w.seconds) / 3600)
+        guard perHour > 0 else { return nil }
+        let h = (u.needed - u.fame) / perHour
+        return "~\(Int(h.rounded(.up))) h of play at this week's pace (\(compact(Int(perHour))) fame/h)"
+    }
 }

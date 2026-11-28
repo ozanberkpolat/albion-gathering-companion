@@ -41,6 +41,10 @@ pub const FOCUS_LEFT: u8 = 3;
 pub const EV_DESTINY: i64 = 150;
 pub const DESTINY_UNLOCKED: u8 = 2;
 pub const DESTINY_LEVELS: u8 = 3;
+/// FullAchievementProgressInfo, with 150 on every map change: 1 = node indexes, 3 = share of
+/// the current level done (floats), 4 = fame in it as "[[fame x 10000]]" strings (2026-11-26
+/// capture: CRAFT_REFINE_FIBER_T4 0.691 and "[[25650000]]" = 2,565 of the 3,713 its level 0 needs).
+pub const EV_DESTINY_PROGRESS: i64 = 153;
 pub const EV_UPDATE_MONEY: i64 = 81;
 pub const EV_UPDATE_FAME: i64 = 82;
 /// UpdateFame param present only on kill fame (2026-11-27 PvE capture: 2 own kills, each

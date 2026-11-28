@@ -171,6 +171,9 @@ struct GameView: Decodable {
     let focus: [Double]?
     /// Highest tier of your resource the Destiny Board lets you refine (nil until a map change).
     let refine_max: Int?
+    struct Unlock: Decodable, Hashable { let kind: String; let tier: Int; let fame: Double; let needed: Double }
+    /// The next gathering and refining tier still to open, with its fame (Destiny Board).
+    let unlocks: [Unlock]?
 }
 
 /// Runs the bundled albion-agent as a child process and publishes its latest view.

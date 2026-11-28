@@ -152,6 +152,7 @@ struct WindowView: View {
                             if Profile.current.style == "chill" { ChillCard(view: v) }
                             GatherZones(view: v)
                             GuideNow(view: v)
+                            UnlocksCard(view: v)
                         case .zone: ZonePane(view: v)
                         case .map: WorldMapPane(view: v)
                         case .earnings: EarningsPane(view: v, restart: agent.restartSession)
