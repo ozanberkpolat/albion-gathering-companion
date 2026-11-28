@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The app window, the only surface since 2026-11-27 (menu bar panel and overlay removed):
-/// sidebar with four sections and Settings.
+/// sidebar with five sections and Settings.
 enum WindowSection: String, CaseIterable, Identifiable {
     case today, zone, map, earnings, guide, settings
     var id: String { rawValue }
@@ -32,7 +32,7 @@ struct WindowView: View {
     @ObservedObject private var updater = Updater.shared
     @AppStorage("section") private var section: WindowSection = .today
     @State private var window: NSWindow?
-    static let shown: [WindowSection] = [.today, .zone, .earnings, .guide]
+    static let shown: [WindowSection] = [.today, .zone, .map, .earnings, .guide]
 
     var body: some View {
         HStack(spacing: 0) {
