@@ -193,14 +193,15 @@ impl GameData {
         out
     }
 
-    /// Highest tier of `resource` (FIBER, HIDE, ...) the unlocked Destiny Board nodes let you
-    /// refine: T3 is open to all, T4+ needs CRAFT_REFINE_<RESOURCE>_T<n>. None when unknown.
-    pub fn refine_max(&self, resource: &str, unlocked: &[i64]) -> Option<u8> {
-        if unlocked.is_empty() || self.destiny.is_empty() {
+    /// Highest tier of `resource` (FIBER, HIDE, ...) the Destiny Board lets you refine: T3 is
+    /// open to all, T4+ needs CRAFT_REFINE_<RESOURCE>_T<n> at level 1 or more. None when unknown
+    /// (no board yet, or a board saved before levels were kept).
+    pub fn refine_max(&self, resource: &str, nodes: &[i64], levels: &[i64]) -> Option<u8> {
+        if nodes.is_empty() || self.destiny.is_empty() || levels.len() != nodes.len() {
             return None;
         }
-        let names: Vec<&str> = unlocked.iter().filter_map(|i| self.destiny.get(*i as usize)).map(String::as_str).collect();
-        Some((4..=8).filter(|t| names.contains(&format!("CRAFT_REFINE_{resource}_T{t}").as_str())).max().unwrap_or(3))
+        let open: Vec<&str> = nodes.iter().zip(levels).filter(|(_, l)| **l >= 1).filter_map(|(i, _)| self.destiny.get(*i as usize)).map(String::as_str).collect();
+        Some((4..=8).filter(|t| open.contains(&format!("CRAFT_REFINE_{resource}_T{t}").as_str())).max().unwrap_or(3))
     }
 
     /// Open-world zones within `max_hops` map changes of `from`, with their distance.

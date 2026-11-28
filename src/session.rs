@@ -43,9 +43,12 @@ pub struct Session {
     /// Focus left and when the game said so (CraftingFocusUpdate, only when focus changes).
     #[serde(default)]
     pub focus: Option<(f64, f64)>,
-    /// Unlocked Destiny Board nodes (indexes into GameData.destiny), from the last map change.
+    /// Destiny Board nodes the game lists (indexes into GameData.destiny) and their levels
+    /// (same order), from the last map change.
     #[serde(default)]
     pub destiny: Vec<i64>,
+    #[serde(default)]
+    pub destiny_levels: Vec<i64>,
     /// Every own harvest with where it happened.
     #[serde(default)]
     pub harvests: Vec<Harvest>,
@@ -322,9 +325,11 @@ impl Session {
             (Kind::Event, Some(EV_DESTINY)) => {
                 // sent only to its owner; the actor id is not checked (it differs from the object id)
                 let v = ints(m.params.get(&DESTINY_UNLOCKED));
-                let changed = !v.is_empty() && v != self.destiny;
+                let lv = ints(m.params.get(&DESTINY_LEVELS));
+                let changed = !v.is_empty() && (v != self.destiny || lv != self.destiny_levels);
                 if changed {
                     self.destiny = v;
+                    self.destiny_levels = lv;
                 }
                 changed
             }

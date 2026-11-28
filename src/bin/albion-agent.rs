@@ -407,8 +407,8 @@ fn emit(s: &Session, past: &[Session], data: &GameData, capture: &str, prices: O
     view.today = Some(today);
     let all: Vec<&Session> = past.iter().chain(std::iter::once(s)).collect();
     // the ladder only offers tiers your Destiny Board lets you refine
-    let board = all.iter().rev().find(|x| !x.destiny.is_empty()).map_or(&[][..], |x| x.destiny.as_slice());
-    view.refine_max = data.refine_max(&profile.resource, board);
+    let board = all.iter().rev().find(|x| !x.destiny.is_empty());
+    view.refine_max = board.and_then(|b| data.refine_max(&profile.resource, &b.destiny, &b.destiny_levels));
     if let (Some(max), Some(a)) = (view.refine_max, view.advice.as_mut()) {
         a.ladder.retain(|r| r.tier <= max);
     }

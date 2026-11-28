@@ -371,10 +371,11 @@ fn focus_update_sets_focus_left() {
     assert_eq!(s.focus, Some((29_880.0, 2.0)));
 }
 
-/// The 2026-11-26 capture carries the Destiny Board: cloth refining open up to T4.
+/// The 2026-11-26 capture carries the Destiny Board: the T4 cloth node is listed at level 0
+/// (reachable, not open), so refining is open up to T3.
 #[test]
 #[ignore = "needs a game capture in tests/fixtures/ (not shipped: it holds other players' names)"]
-fn destiny_board_says_refine_up_to_t4() {
+fn destiny_board_says_refine_up_to_t3() {
     use albioncore::{gamedata::GameData, pcap, Decoder, Session};
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let data = GameData::load(&dir.join("data")).unwrap();
@@ -386,6 +387,10 @@ fn destiny_board_says_refine_up_to_t4() {
             s.apply(d.ts, &m);
         }
     }
-    assert_eq!(data.refine_max("FIBER", &s.destiny), Some(4));
-    assert_eq!(data.refine_max("FIBER", &[]), None);
+    assert_eq!(data.refine_max("FIBER", &s.destiny, &s.destiny_levels), Some(3));
+    let t4 = s.destiny.iter().position(|i| data.destiny[*i as usize] == "CRAFT_REFINE_FIBER_T4").unwrap();
+    let mut lv = s.destiny_levels.clone();
+    lv[t4] = 1;
+    assert_eq!(data.refine_max("FIBER", &s.destiny, &lv), Some(4));
+    assert_eq!(data.refine_max("FIBER", &[], &[]), None);
 }
