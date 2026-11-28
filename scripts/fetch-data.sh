@@ -14,4 +14,5 @@ curl -fsSL -o achievements.xml "$base/achievements.xml"   # Destiny Board, gitig
 python3 -I ../tools/build_zones.py .
 python3 -I ../tools/build_recipes.py .
 python3 -I ../tools/build_destiny.py .
+python3 -I ../tools/build_seeds.py .
 git -C .. diff --stat -- data 2>/dev/null || true

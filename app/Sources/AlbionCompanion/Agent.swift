@@ -68,6 +68,9 @@ struct GameView: Decodable {
     struct Advice: Decodable { let resource: String; let style: String; let home: String; let bonus_city: String; let zones: [ZoneRef]; let ladder: [Rung] }
     struct Rung: Decodable, Hashable { let tier: Int; let refined: String; let crafts: Int; let raw_needed: Int; let lower_needed: Int
         let raw: String; let raw_price: Int; let lower: String?; let lower_price: Int; let capital: Int; let gain: Int
+        /// Per craft (the run planner sizes runs to your focus and typed prices with these).
+        let focus_per_craft: Int; let raw_count: Int; let lower_count: Int; let return_rate: Double
+        let sell_price: Int; let sell_net: Double; let fee_per_craft: Double; let seen: Int
         /// Silver still to spend after what you own (bank + bag) of the raw and lower tier.
         func toBuy(_ v: GameView) -> Int {
             let own = (v.bank ?? []) + (v.inventory ?? [])
@@ -91,6 +94,8 @@ struct GameView: Decodable {
     let premium: Bool?
     let suggestion: Suggestion?
     let plans: [Plan]
+    /// The bank's raw stacks with the same paths as the bag's, from your home city.
+    let bank_plans: [Plan]?
     let prices_age_min: Int?
     let station_price: Int
     let price_error: String?
@@ -174,6 +179,13 @@ struct GameView: Decodable {
     struct Unlock: Decodable, Hashable { let kind: String; let tier: Int; let fame: Double; let needed: Double }
     /// The next gathering and refining tier still to open, with its fame (Destiny Board).
     let unlocks: [Unlock]?
+    /// [island, elsewhere]: focus spent today watering vs refining.
+    let focus_today: [Double]?
+    struct Crop: Decodable, Hashable {
+        let seed: String; let product: String; let tier: Int; let product_net: Double; let product_city: String
+        let seed_price: Int; let back: Double; let back_watered: Double; let per_plant: Double; let per_plant_watered: Double
+    }
+    let farm: [Crop]?
 }
 
 /// Runs the bundled albion-agent as a child process and publishes its latest view.
@@ -271,7 +283,8 @@ final class Agent: ObservableObject {
     func sendProfile() {
         let p = Profile.current
         let json = (try? JSONSerialization.data(withJSONObject: ["resource": p.resource, "style": p.style, "home": p.home, "server": p.server, "risk": p.risk,
-                                                                          "premium": p.premium == "auto" ? NSNull() : (p.premium == "yes") as Any])) ?? Data()
+                                                                          "premium": p.premium == "auto" ? NSNull() : (p.premium == "yes") as Any,
+                                                                          "walk": UserDefaults.standard.bool(forKey: "profileWalk")])) ?? Data()
         input?.write(Data("profile ".utf8) + json + Data("\n".utf8))
     }
 

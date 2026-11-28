@@ -20,6 +20,7 @@ struct SettingsView: View {
     @AppStorage("profileRisk") private var risk = "yellow"
     @AppStorage("profilePremium") private var premium = "auto"
     @AppStorage("routePref") private var routePref = "safe"
+    @AppStorage("profileWalk") private var walk = false
     @AppStorage("carryKg") private var carryKg = 0
 
     var body: some View {
@@ -39,6 +40,8 @@ struct SettingsView: View {
                 .help("Premium halves the market tax (4% vs 8%) and gives 10,000 focus a day. Without it, the plans refine without focus.")
                 Picker("Route preference", selection: $routePref) { Text("Safe (blue only)").tag("safe"); Text("Fast (within your risk)").tag("fast") }
                     .help("The Map page's route planner starts with this; you can switch there with one click.")
+                Toggle("I walk between cities", isOn: $walk)
+                    .help("On: selling or refining in another city costs no teleport fee (you walk there, as on haul days). Off: every city-to-city leg is priced as a teleport with what you carry.")
                 LabeledContent("Carry weight for the haul") {
                     TextField("0", value: $carryKg, format: .number).multilineTextAlignment(.trailing).frame(width: 70)
                     Text("kg").foregroundStyle(Theme.A.muted)
@@ -51,6 +54,7 @@ struct SettingsView: View {
             .onChange(of: server) { _, _ in Agent.shared.sendProfile() }
             .onChange(of: risk) { _, _ in Agent.shared.sendProfile() }
             .onChange(of: premium) { _, _ in Agent.shared.sendProfile() }
+            .onChange(of: walk) { _, _ in Agent.shared.sendProfile() }
             Section("Plan") {
                 LabeledContent("Daily goal (units)") {
                     TextField("300", value: $dailyFiber, format: .number).multilineTextAlignment(.trailing).frame(width: 70)
@@ -65,7 +69,7 @@ struct SettingsView: View {
                                     if on { s.insert(String(d)) } else { s.remove(String(d)) }
                                     lymhurstDays = s.sorted().joined(separator: ",")
                                 }))
-                            .toggleStyle(.button).controlSize(.small)
+                            .toggleStyle(ChipToggleStyle()).controlSize(.small)
                         }
                     }
                 }
@@ -93,7 +97,7 @@ struct SettingsView: View {
                     .onChange(of: loginItem) { _, _ in Automation.shared.applyLoginItem() }
                 if let e = loginItemError { Text(e).font(.caption).foregroundStyle(Theme.A.bad) }
                 Toggle("Open this window when Albion starts", isOn: $openWithAlbion)
-                Toggle("Daily focus notification", isOn: $focusNote)
+                Toggle("Focus notifications (refining day, focus full)", isOn: $focusNote)
             }
             Section("About") {
                 LabeledContent("Version", value: Updater.shared.current)

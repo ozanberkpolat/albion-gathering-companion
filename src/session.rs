@@ -47,6 +47,9 @@ pub struct Session {
     /// Focus left and when the game said so (CraftingFocusUpdate, only when focus changes).
     #[serde(default)]
     pub focus: Option<(f64, f64)>,
+    /// Focus spent: (epoch seconds, on your island, amount). Watering vs refining.
+    #[serde(default)]
+    pub focus_spent: Vec<(f64, bool, f64)>,
     /// Destiny Board nodes the game lists (indexes into GameData.destiny) and their levels
     /// (same order), from the last map change.
     #[serde(default)]
@@ -373,6 +376,15 @@ impl Session {
                 };
                 match (self.is_me(m), left) {
                     (true, Some(f)) if f >= 0.0 => {
+                        let delta = match m.params.get(&2) {
+                            Some(Value::Float(d)) => *d,
+                            Some(Value::Int(d)) => *d as f64,
+                            _ => 0.0,
+                        };
+                        if delta < 0.0 {
+                            let island = self.zone.as_deref().is_some_and(|z| z.starts_with("@ISLAND@"));
+                            self.focus_spent.push((ts, island, -delta));
+                        }
                         self.focus = Some((f, ts));
                         true
                     }
@@ -1157,9 +1169,12 @@ impl Session {
             bank: None,
             bank_value: None,
             bank_kg: 0.0,
+            bank_plans: Vec::new(),
             focus: None,
             refine_max: None,
             unlocks: Vec::new(),
+            focus_today: (0.0, 0.0),
+            farm: Vec::new(),
             bag_source: if self.inventory.known() { "inventory" } else { "session" }.into(),
             inventory: self.inventory.known().then(|| self.inventory.contents().iter().map(item).collect()),
             map: self.zone.as_ref().and_then(|z| {
@@ -1710,6 +1725,8 @@ pub struct View {
     pub bank_value: Option<i64>,
     /// Set by the agent: kg of what is in the bank (items with a known weight), for the haul.
     pub bank_kg: f64,
+    /// Set by the agent: what to do with each raw stack in the bank (as `plans` for the bag).
+    pub bank_plans: Vec<PlanView>,
     /// Set by the agent: the newest (focus left, epoch seconds) the game sent, any session.
     pub focus: Option<(f64, f64)>,
     /// Set by the agent: highest tier of the profile's resource you can refine (Destiny Board),
@@ -1718,6 +1735,10 @@ pub struct View {
     /// Set by the agent: the next gathering and refining tier of the profile's resource still to
     /// open, with the fame done and needed (Destiny Board progress).
     pub unlocks: Vec<Unlock>,
+    /// Set by the agent: focus spent today on your island (watering) and elsewhere (refining).
+    pub focus_today: (f64, f64),
+    /// Set by the agent: island crops and herbs, what one plant brings per harvest.
+    pub farm: Vec<crate::farm::Crop>,
 }
 
 #[derive(Debug, Serialize)]

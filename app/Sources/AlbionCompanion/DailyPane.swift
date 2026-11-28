@@ -111,6 +111,8 @@ struct DailyPane: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(t.auto == true)
+                .help(t.auto == true ? "Ticked from the game." : t.auto == nil ? "Click to tick by hand." : "Ticks by itself from the game; click to tick by hand.")
             }
         }
         .onAppear { hand = DailyTasks.handDone() }

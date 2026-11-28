@@ -34,6 +34,14 @@ struct AlbionCompanionApp: App {
         .defaultSize(width: 1200, height: 800)
         .windowStyle(.hiddenTitleBar)
         .defaultLaunchBehavior(.suppressed)
+
+        // the macOS Settings window (Cmd-,), not a page in the sidebar
+        Settings {
+            SettingsView()
+                .environmentObject(agent)
+                .frame(width: 560, height: 640)
+                .tint(Theme.A.accent)
+        }
     }
 }
 
@@ -69,7 +77,13 @@ struct MenuBarLabel: View {
                 let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
                 guard app?.bundleURL?.lastPathComponent == "Albion-Online.app",
                       UserDefaults.standard.object(forKey: "openWithAlbion") as? Bool ?? true else { return }
+                // the game starting: land on Today, not wherever you left it
+                UserDefaults.standard.set(WindowSection.today.rawValue, forKey: "section")
                 openWindow(id: "window")
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NotificationRouter.open)) { _ in
+                openWindow(id: "window")
+                NSApp.activate(ignoringOtherApps: true)
             }
     }
 }

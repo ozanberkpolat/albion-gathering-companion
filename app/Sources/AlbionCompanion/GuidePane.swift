@@ -44,21 +44,18 @@ struct Guide: Decodable {
 struct GuideNow: View {
     let view: GameView
 
-    private var advice: [(String, String)] {
-        var out: [(String, String)] = []
+    /// (title, detail, page it opens).
+    private var advice: [(String, String, WindowSection?)] {
+        var out: [(String, String, WindowSection?)] = []
         if let p = view.premium_info, p.active, let d = p.days_left, d <= 3 {
-            out.append(("Premium ends in \(d) days", "Without it: no +50% gathering, 8% tax, no daily focus."))
+            out.append(("Premium ends in \(d) days", "Without it: no +50% gathering, 8% tax, no daily focus.", .log))
         }
-        // the bag: refine with focus when it beats every plain path
-        if view.premium_info?.active == true {
-            let best = view.plans.compactMap { pl -> (GameView.Plan, GameView.Path)? in
-                let f = pl.paths.filter { $0.kind.hasSuffix("focus") }.max { $0.net < $1.net }
-                let plain = pl.paths.filter { !$0.kind.hasSuffix("focus") }.map(\.net).max() ?? 0
-                return f.flatMap { $0.net > plain ? (pl, $0) : nil }
-            }.max { $0.1.net < $1.1.net }
-            if let (pl, p) = best {
-                out.append(("Refine your \(pl.item) with focus", "\(pathTitle(p)): \(signed(p.net))"))
-            }
+        // focus: the same plan as the Plan page and the notification
+        if view.premium_info?.active == true, let line = FocusPlan.make(view).line {
+            out.append(("Your focus: " + (focusNow(view).map { "~\(formatted($0.left))" } ?? "not seen yet"), line, .plan))
+        }
+        if let u = view.unlocks?.first(where: { $0.kind == "gather" }), u.needed > 0 {
+            out.append(("T\(u.tier) \(Profile.current.noun) gathering: \(Int(u.fame / u.needed * 100))%", "\(formatted(Int(u.needed - u.fame))) fame to go", .plan))
         }
         // a higher tier of what you gather spawns right here
         if let prof = view.zone?.profile {
@@ -69,7 +66,7 @@ struct GuideNow: View {
             }, uniquingKeysWith: max)
             for (k, t) in mine {
                 if let up = (prof.spawns ?? []).filter({ $0.kind == k && $0.tier > t }).map(\.tier).max() {
-                    out.append(("T\(up) \(Theme.resource(k).lowercased()) spawns here", "You gather T\(t); a tier up is usually worth 2 to 4 times as much."))
+                    out.append(("T\(up) \(Theme.resource(k).lowercased()) spawns here", "You gather T\(t); a tier up is usually worth 2 to 4 times as much.", .here))
                     break
                 }
             }
@@ -82,7 +79,10 @@ struct GuideNow: View {
             VStack(alignment: .leading, spacing: 8) {
                 SectionTitle(text: "Next")
                 ForEach(Array(advice.enumerated()), id: \.offset) { i, a in
-                    NumberedStep(n: i + 1, title: a.0, detail: a.1)
+                    Button {
+                        if let s = a.2 { UserDefaults.standard.set(s.rawValue, forKey: "section") }
+                    } label: { NumberedStep(n: i + 1, title: a.0, detail: a.1, value: a.2 == nil ? nil : "›", valueColor: Theme.A.muted) }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -111,17 +111,22 @@ struct NumberedStep: View {
     }
 }
 
-/// Guide: where you stand on the tier plan, today's focus plan, then (folded) every method and
-/// tactic.
+/// Plan (was Guide, audit 2026-11-28): every forward decision on one page. Focus budget first,
+/// the island, unlocks, the bag, journals, the tier ladder, trade, then (folded) methods.
 struct GuidePane: View {
     let view: GameView
     @State private var open: Set<String> = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
+            FocusBudgetCard(view: view)
+            IslandCard(view: view)
             UnlocksCard(view: view)
+            BagSection(view: view)
+            BankPlans(view: view)
+            JournalCard(view: view)
             if let rungs = view.advice?.ladder, !rungs.isEmpty { ladder(rungs) }
-            focusPlan
+            TradeList(view: view)
             if let g = Guide.shared {
                 DisclosureGroup("All methods and tactics (\(g.methods.count + g.tactics.count))") {
                     VStack(alignment: .leading, spacing: 18) {
@@ -146,7 +151,7 @@ struct GuidePane: View {
         // above it: the tier whose raw you mostly own already (bank + bag), with the silver still missing
         let yours = rungs.filter { $0.gain > 0 && $0.tier > (here ?? 0) && owned($0) * 2 >= $0.raw_needed }.last?.tier
         return VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(text: view.premium == false ? "Refining ladder (500 crafts, no focus)" : "Refining ladder (30,000 focus)")
+            SectionTitle(text: view.premium == false ? "Refining ladder (500 crafts, no focus)" : "Refining ladder (a full 30,000 focus)")
                 .help("Buy the raw in \(view.advice?.bonus_city ?? "the bonus city"), refine with focus there, sell there; fees included. Live prices. Your wallet: \(compact(wallet)) (last seen); fiber in your bank and bag is taken off; open sell orders are not counted.")
             Text(view.refine_max.map { "Your Destiny Board opens refining up to T\($0): higher tiers are left out." } ?? "Change map once so the game sends your Destiny Board; until then every tier is shown.")
                 .font(.caption).foregroundStyle(Theme.A.muted)
@@ -177,25 +182,6 @@ struct GuidePane: View {
 
     private func owned(_ r: GameView.Rung) -> Int {
         ((view.bank ?? []) + (view.inventory ?? [])).filter { $0.id == r.raw }.reduce(0) { $0 + $1.count }
-    }
-
-    // MARK: today's focus
-
-    /// The best rung your wallet affords, as three steps in the bonus city.
-    @ViewBuilder private var focusPlan: some View {
-        let wallet = knownWallet(view)
-        if let a = view.advice, let r = a.ladder.filter({ $0.toBuy(view) <= wallet && $0.gain > 0 }).max(by: { $0.gain < $1.gain }) {
-            let p = Profile.current
-            VStack(alignment: .leading, spacing: 8) {
-                SectionTitle(text: view.premium == false ? "Next refining run in \(a.bonus_city)" : "Next focus run in \(a.bonus_city)")
-                    .help("The most profitable rung your wallet covers. Premium gives 10,000 focus a day, capped at 30,000.")
-                if let line = focusLine(view) { Text(line).font(.subheadline).foregroundStyle(Theme.A.muted) }
-                NumberedStep(n: 1, title: "Buy \(formatted(max(0, r.raw_needed - owned(r)))) T\(r.tier) \(p.noun)" + (r.lower_needed > 0 ? " and \(formatted(r.lower_needed)) T\(r.tier - 1) refined" : ""),
-                             detail: owned(r) > 0 ? "you have \(formatted(min(owned(r), r.raw_needed))) of the \(formatted(r.raw_needed)) \(p.noun) (bank, bag); buy the rest in \(a.bonus_city)" : "in \(a.bonus_city), or bring your own", value: signed(-r.toBuy(view)), valueColor: Theme.A.muted)
-                NumberedStep(n: 2, title: view.premium == false ? "Refine \(formatted(r.crafts))" : "Refine \(formatted(r.crafts)) with focus", detail: view.premium == false ? "36.7% return in \(a.bonus_city), no focus without premium" : "53.9% return in \(a.bonus_city)")
-                NumberedStep(n: 3, title: "Sell the \(r.refined) there", detail: "fees included", value: signed(r.gain))
-            }
-        }
     }
 
     // MARK: methods and tactics

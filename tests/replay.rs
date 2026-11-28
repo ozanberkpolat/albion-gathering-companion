@@ -429,3 +429,19 @@ fn destiny_progress_gives_the_next_unlocks() {
     assert_eq!((refine.tier, refine.fame, refine.needed), (4, 2565.0, 3713.0));
     assert!(u.iter().any(|x| x.kind == "gather" && x.tier == 4));
 }
+
+/// Focus spent on the island counts as watering, elsewhere as refining.
+#[test]
+#[ignore = "needs a game capture in tests/fixtures/ (not shipped: it holds other players' names)"]
+fn focus_spent_splits_island_and_elsewhere() {
+    use albioncore::photon::{Kind, Message, Value};
+    use std::collections::HashMap;
+    let mut s = albioncore::Session::default();
+    s.apply(1.0, &Message { kind: Kind::Event, code: Some(81), params: HashMap::from([(0, Value::Int(7)), (1, Value::Int(10_000))]) });
+    let focus = |d: f64, left: f64| Message { kind: Kind::Event, code: Some(10), params: HashMap::from([(0, Value::Int(7)), (2, Value::Float(d)), (3, Value::Float(left))]) };
+    s.apply(2.0, &focus(-500.0, 9_500.0));
+    s.zone = Some("@ISLAND@abc".into());
+    s.apply(3.0, &focus(-250.0, 9_250.0));
+    s.apply(4.0, &focus(100.0, 9_350.0)); // regeneration is not spending
+    assert_eq!(s.focus_spent, vec![(2.0, false, 500.0), (3.0, true, 250.0)]);
+}

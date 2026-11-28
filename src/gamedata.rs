@@ -73,6 +73,8 @@ pub struct GameData {
     pub city_hops: HashMap<(String, String), u8>,
     /// Destiny Board node index -> id ("CRAFT_REFINE_FIBER_T4"), data/destiny.txt (may be empty).
     pub destiny: Vec<String>,
+    /// Crop and herb seeds, data/seeds.tsv (may be empty).
+    pub seeds: Vec<crate::farm::Seed>,
 }
 
 /// Instance clusters get a fresh id each time ("@RANDOMDUNGEON@<uuid>", "@MISTS@<uuid>",
@@ -164,6 +166,7 @@ impl GameData {
         d.teleport_g = crate::travel::G_DEFAULT;
         d.focus_mult = 1.0;
         d.city_hops = d.safe_city_hops();
+        d.seeds = crate::farm::parse(&read("seeds.tsv").unwrap_or_default());
         d.destiny = read("destiny.txt").unwrap_or_default().lines().filter_map(|l| Some(l.split_once('\t')?.1.to_string())).collect();
         Ok(d)
     }

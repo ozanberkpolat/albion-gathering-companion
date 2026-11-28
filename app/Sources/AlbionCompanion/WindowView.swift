@@ -1,28 +1,28 @@
 import SwiftUI
 
-/// The app window, the only surface since 2026-11-27 (menu bar panel and overlay removed):
-/// sidebar with five sections and Settings.
+/// The app window, the only surface since 2026-11-27 (menu bar panel and overlay removed).
+/// Five sections, one home per fact (audit 2026-11-28): Today points, Here is the zone you
+/// stand in, World the map, Plan every decision, Log what happened. Settings is the macOS
+/// Settings window (Cmd-,). Every case shows in the sidebar: no hand-kept list to forget.
 enum WindowSection: String, CaseIterable, Identifiable {
-    case today, zone, map, earnings, guide, settings
+    case today, here, world, plan, log
     var id: String { rawValue }
     var title: String {
         switch self {
         case .today: "Today"
-        case .zone: "Zone"
-        case .map: "Map"
-        case .earnings: "Earnings"
-        case .guide: "Guide"
-        case .settings: "Settings"
+        case .here: "Here"
+        case .world: "World"
+        case .plan: "Plan"
+        case .log: "Log"
         }
     }
     var icon: String {
         switch self {
         case .today: "sun.max"
-        case .zone: "map"
-        case .map: "globe.europe.africa"
-        case .earnings: "chart.line.uptrend.xyaxis"
-        case .guide: "book"
-        case .settings: "gearshape"
+        case .here: "location"
+        case .world: "globe.europe.africa"
+        case .plan: "list.bullet.clipboard"
+        case .log: "chart.line.uptrend.xyaxis"
         }
     }
 }
@@ -32,7 +32,6 @@ struct WindowView: View {
     @ObservedObject private var updater = Updater.shared
     @AppStorage("section") private var section: WindowSection = .today
     @State private var window: NSWindow?
-    static let shown: [WindowSection] = [.today, .zone, .map, .earnings, .guide]
 
     var body: some View {
         HStack(spacing: 0) {
@@ -57,7 +56,7 @@ struct WindowView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Gathering Companion").font(Theme.A.title(16)).foregroundStyle(Theme.A.trim)
                 .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 16)
-            ForEach(Array(Self.shown.enumerated()), id: \.element) { i, s in
+            ForEach(Array(WindowSection.allCases.enumerated()), id: \.element) { i, s in
                 navButton(s).keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
             }
             Spacer()
@@ -75,7 +74,18 @@ struct WindowView: View {
                 .padding(.bottom, 6)
             }
             status
-            navButton(.settings).keyboardShortcut(",", modifiers: .command)
+            SettingsLink {
+                HStack(spacing: 10) {
+                    Image(systemName: "gearshape").frame(width: 18)
+                    Text("Settings")
+                    Spacer()
+                    Text("⌘,").font(.caption).foregroundStyle(Theme.A.frameMuted.opacity(0.7))
+                }
+                .foregroundStyle(Theme.A.frameInk)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
             Button { window?.toggleFullScreen(nil) } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 18)
@@ -117,22 +127,26 @@ struct WindowView: View {
     /// Capture state, the one thing a user must know when nothing shows up.
     private var status: some View {
         let live = agent.view?.capture == "live" || agent.view?.capture == "replay"
-        return HStack(spacing: 6) {
-            Circle().fill(live ? Theme.A.good : Theme.A.bad).frame(width: 7, height: 7)
-            Text(live ? "Capturing" : "Capture off").font(.caption).foregroundStyle(Theme.A.frameMuted)
+        // the agent's own messages show here, not above the page: they come and go every few
+        // seconds and used to push the page down under the pointer
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Circle().fill(live ? Theme.A.good : Theme.A.bad).frame(width: 7, height: 7)
+                Text(live ? "Capturing" : "Capture off").font(.caption).foregroundStyle(Theme.A.frameMuted)
+            }
+            if let p = agent.problem {
+                Text(p).font(.caption2).foregroundStyle(Theme.A.frameMuted).lineLimit(2).help(p)
+            }
         }
         .padding(.horizontal, 12).padding(.bottom, 8)
         .help(live ? "Reading the game's traffic." : "Install the capture helper: sudo sh scripts/install-capture.sh")
     }
 
     @ViewBuilder private var detail: some View {
-        if section == .settings {
-            SettingsView().frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if section == .map, let v = agent.view {
+        if section == .world, let v = agent.view {
             // the map fills the window, so no scroll view around it
             VStack(alignment: .leading, spacing: 20) {
-                if let problem = agent.problem { notice(problem) }
-                if !v.tracking { notice("Your character is not known yet: change map, or gather or loot once.") }
+                if !v.tracking { notice("Your character is not known yet: change map, or gather or loot once.", .info) }
                 WorldMapPane(view: v)
             }
             .padding(.horizontal, 28).padding(.vertical, 22)
@@ -140,24 +154,21 @@ struct WindowView: View {
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    if let problem = agent.problem { notice(problem) }
                     if let v = agent.view {
-                        if !v.tracking { notice("Your character is not known yet: change map, or gather or loot once.") }
-                        if let w = v.warning { notice(w) }
+                        if !v.tracking { notice("Your character is not known yet: change map, or gather or loot once.", .info) }
+                        if let w = v.warning { notice(w, .warning) }
                         switch section {
                         case .today:
                             if v.zone != nil { ZoneHeader(view: v) }
+                            GuideNow(view: v)
                             DailyPane(view: v)
                             RouteCard(view: v)
                             if Profile.current.style == "chill" { ChillCard(view: v) }
                             GatherZones(view: v)
-                            GuideNow(view: v)
-                            UnlocksCard(view: v)
-                        case .zone: ZonePane(view: v)
-                        case .map: WorldMapPane(view: v)
-                        case .earnings: EarningsPane(view: v, restart: agent.restartSession)
-                        case .guide: GuidePane(view: v)
-                        case .settings: EmptyView()
+                        case .here: ZonePane(view: v)
+                        case .world: EmptyView()
+                        case .plan: GuidePane(view: v)
+                        case .log: EarningsPane(view: v, restart: agent.restartSession)
                         }
                     } else {
                         Text("Starting…").foregroundStyle(Theme.A.muted)
@@ -169,8 +180,16 @@ struct WindowView: View {
         }
     }
 
-    private func notice(_ text: String) -> some View {
-        Text(text).font(.callout).card(Theme.A.gold.opacity(0.6), padding: 10)
+    enum Severity { case info, warning }
+
+    /// A note above the page, its border by importance: info blue, warning orange.
+    private func notice(_ text: String, _ severity: Severity) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: severity == .warning ? "exclamationmark.triangle.fill" : "info.circle.fill")
+                .foregroundStyle(severity == .warning ? Theme.warning : Theme.safety("blue").color)
+            Text(text).font(.callout)
+        }
+        .card((severity == .warning ? Theme.warning : Theme.safety("blue").color).opacity(0.7), padding: 10)
     }
 }
 
@@ -269,24 +288,34 @@ struct GatherZones: View {
             VStack(alignment: .leading, spacing: 8) {
                 SectionTitle(text: "Where to gather \(Profile.current.noun)")
                     .help("Zones whose main resource is yours, within your risk limit (Settings), nearest first. From the game files.")
-                HStack(spacing: 8) {
+                FlowLayout(spacing: 8) {
                     // danger zones last
                     ForEach(a.zones.sorted { (ZoneMark.of($0.id)?.key == ZoneMark.danger.key ? 1 : 0) < (ZoneMark.of($1.id)?.key == ZoneMark.danger.key ? 1 : 0) }, id: \.self) { z in
                         let mark = ZoneMark.of(z.id)
                         let chill = mark?.key == ZoneMark.chill.key, danger = mark?.key == ZoneMark.danger.key
-                        HStack(spacing: 4) {
-                            TierBadge(tier: z.tier)
-                            if let mark { Image(systemName: mark.icon + ".fill").font(.caption).foregroundStyle(danger ? mark.color : Theme.A.ink) }
-                            Text(z.name).font(.subheadline)
-                            Text(z.hops == 0 ? "here" : "\(z.hops) away").font(.caption).foregroundStyle(Theme.A.muted)
+                        Button { showRoute(to: z.id) } label: {
+                            HStack(spacing: 4) {
+                                TierBadge(tier: z.tier)
+                                if let mark { Image(systemName: mark.icon + ".fill").font(.caption).foregroundStyle(danger ? mark.color : Theme.A.ink) }
+                                Text(z.name).font(.subheadline)
+                                Text(z.hops == 0 ? "here" : "\(z.hops) away").font(.caption).foregroundStyle(Theme.A.muted)
+                            }
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(chill ? Color.white : danger ? Theme.A.bad.opacity(0.1) : .clear, in: Capsule())
+                            .overlay(Capsule().stroke(chill ? Theme.A.ink.opacity(0.35) : danger ? Theme.A.bad : Theme.A.edge, lineWidth: mark == nil ? 1 : 1.5))
+                            .contentShape(Capsule())
                         }
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(chill ? Color.white : danger ? Theme.A.bad.opacity(0.1) : .clear, in: Capsule())
-                        .overlay(Capsule().stroke(chill ? Theme.A.ink.opacity(0.35) : danger ? Theme.A.bad : Theme.A.edge, lineWidth: mark == nil ? 1 : 1.5))
-                        .help(mark?.label ?? "")
+                        .buttonStyle(.plain)
+                        .help((mark.map { $0.label + ". " } ?? "") + "Click: route there on the World map.")
                     }
                 }
             }
         }
     }
+}
+
+/// Opens the World map with a route to `zone` (zone chips on Today and Here call this).
+@MainActor func showRoute(to zone: String) {
+    UserDefaults.standard.set(zone, forKey: "routeTo")
+    UserDefaults.standard.set(WindowSection.world.rawValue, forKey: "section")
 }

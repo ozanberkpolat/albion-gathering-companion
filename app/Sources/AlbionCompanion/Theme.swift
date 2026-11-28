@@ -31,7 +31,7 @@ enum Theme {
 
     static let fame = Color(red: 0.36, green: 0.24, blue: 0.59)
     static let silver = Color(red: 0.55, green: 0.38, blue: 0.06)
-    static let warning = Color(red: 0.93, green: 0.80, blue: 0.55)
+    static let warning = Color(red: 0.85, green: 0.45, blue: 0.10)
 
     /// The palette (the app window is the only surface).
     enum A {
@@ -116,12 +116,16 @@ struct StatTile: View {
 /// "T3" badge in the tier's colour.
 struct TierBadge: View {
     let tier: Int?
+    /// 1-4: an enchant mark in the app's own enchant colours (.1 green .2 blue .3 purple .4 gold).
+    var enchant: Int = 0
     var body: some View {
-        Text(tier.map { "T\($0)" } ?? "?")
+        Text(tier.map { "T\($0)" + (enchant > 0 ? ".\(enchant)" : "") } ?? "?")
             .font(.system(size: 10, weight: .bold))
-            .foregroundStyle(tier == 8 ? .black : .white)
+            // dark text on the light tiers (T6 orange, T7 yellow, T8 white): white was 2:1 there
+            .foregroundStyle((tier ?? 0) >= 6 ? .black : .white)
             .padding(.horizontal, 5).padding(.vertical, 1)
             .background(Theme.tier(tier), in: RoundedRectangle(cornerRadius: 4))
+            .overlay(RoundedRectangle(cornerRadius: 4).stroke(enchant > 0 ? MiniMap.enchantColor(enchant) : .black.opacity(tier == 8 ? 0.35 : 0), lineWidth: enchant > 0 ? 2 : 1))
     }
 }
 
@@ -149,3 +153,21 @@ func signed(_ n: Int) -> String { (n >= 0 ? "+" : "") + compact(n) }
 func rawKind(_ id: String) -> String {
     id.split(separator: "_").dropFirst().first.map { $0.lowercased() } ?? id
 }
+
+/// An on/off chip in the app's colours (the system button toggle draws macOS blue).
+struct ChipToggleStyle: ToggleStyle {
+    func makeBody(configuration c: Configuration) -> some View {
+        Button { c.isOn.toggle() } label: {
+            c.label.font(.caption.weight(.semibold))
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .foregroundStyle(c.isOn ? Color.white : Theme.A.ink)
+                .background(c.isOn ? Theme.A.gold : Color.clear, in: Capsule())
+                .overlay(Capsule().stroke(c.isOn ? Theme.A.gold : Theme.A.edge))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Enchant level from a market id ("T4_FIBER_LEVEL1@1" -> 1).
+func enchantOf(_ id: String) -> Int { id.split(separator: "@").last.flatMap { Int($0) } ?? 0 }

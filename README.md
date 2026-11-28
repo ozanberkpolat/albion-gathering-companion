@@ -42,6 +42,9 @@ and **live market prices**, in a window next to the game.
 | **Your own map** | Where *you* harvested in this zone over all sessions, with the areas that paid best. Enchanted finds in their in-game colours. |
 | **Earnings** | This session, today and this week: time, units, silver per hour, wallet change, fame. Plus a bank ledger. |
 | **Route planner** | A world map drawn from the game's zone data (no game art). Click any zone: a safe (all blue) or fast route from where you stand, around zones you marked as danger. |
+| **Focus budget** | Sized to the focus you have now: water your island first when it pays more per focus, then the exact buy list for the best refining run. Type the prices you see in game to replace the live ones. |
+| **Bag and bank advice** | Every raw stack, in your bag or your bank, with what to do with it in one line: sell here, walk it to a better city, or refine it, and how much more that brings than selling here. Tell it you walk and city legs cost no teleport. |
+| **Island** | Your plants and crop, silver a day, focus split between watering and refining, and how fast the next island level pays back. A notification when your crops are ready. |
 | **Map filter** | Show the zones with a resource at a tier (say T5 fiber) and route to the nearest one. |
 | **Is premium worth it?** | Premium's silver cost at today's gold price against what it brought you in the last 30 days. |
 | **Labourer journals** | The most profitable journal tier for your resource, and what your gathering fame would have filled. |

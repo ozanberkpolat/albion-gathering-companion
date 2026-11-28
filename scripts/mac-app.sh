@@ -16,7 +16,7 @@ cp app/Info.plist "$APP/Contents/"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(date +%Y%m%d%H%M)" "$APP/Contents/Info.plist" 2>/dev/null \
   || /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $(date +%Y%m%d%H%M)" "$APP/Contents/Info.plist"
 cp target/release/albion-agent "$APP/Contents/Resources/"
-cp data/items.txt data/world.txt data/zones.tsv data/recipes.tsv data/links.tsv data/worldmap.tsv data/trade.tsv data/guide.json data/destiny.txt "$APP/Contents/Resources/data/"
+cp data/items.txt data/world.txt data/zones.tsv data/recipes.tsv data/links.tsv data/worldmap.tsv data/trade.tsv data/guide.json data/destiny.txt data/seeds.tsv "$APP/Contents/Resources/data/"
 mkdir -p "$APP/Contents/Resources/fonts" && cp app/fonts/* "$APP/Contents/Resources/fonts/"
 cp app/icon/AppIcon.icns "$APP/Contents/Resources/"
 codesign --force --deep -s - "$APP"

@@ -24,11 +24,13 @@ pub struct Profile {
     /// Premium: Some(true/false) set by the player, None = as the game reports it. It changes
     /// taxes (4% vs 8%), focus (none without premium) and so every refining plan.
     pub premium: Option<bool>,
+    /// You walk between cities (owner, 2026-11-28): city-to-city legs cost no teleport fee.
+    pub walk: bool,
 }
 
 impl Default for Profile {
     fn default() -> Self {
-        Profile { resource: "FIBER".into(), style: "sell".into(), home: "Thetford".into(), server: "europe".into(), risk: "yellow".into(), premium: None }
+        Profile { resource: "FIBER".into(), style: "sell".into(), home: "Thetford".into(), server: "europe".into(), risk: "yellow".into(), premium: None, walk: false }
     }
 }
 
@@ -73,7 +75,24 @@ pub struct Rung {
     pub capital: i64,
     /// Silver left after selling, fees and teleports.
     pub gain: i64,
+    /// Per craft, so the app can size a run to the focus you have and to prices you type:
+    /// focus (after spec reductions), raw and lower-tier units the recipe takes.
+    pub focus_per_craft: u64,
+    pub raw_count: u64,
+    pub lower_count: u64,
+    /// Return rate the run uses (0.539 with focus in the bonus city).
+    pub return_rate: f64,
+    /// The refined product's sale price and silver per unit after tax and listing fee.
+    pub sell_price: u64,
+    pub sell_net: f64,
+    /// Station fee per craft.
+    pub fee_per_craft: f64,
+    /// Oldest quote the rung rests on (epoch seconds): the app shows its age.
+    pub seen: i64,
 }
+
+/// Quotes older than this leave a tier out of the ladder.
+pub const LADDER_MAX_AGE_SECS: i64 = 24 * 3600;
 
 /// Focus pool cap: what a ladder rung spends.
 pub const FOCUS_CAP: u64 = 30_000;
@@ -98,14 +117,14 @@ pub fn advice(profile: &Profile, s: &Session, data: &GameData, prices: Option<&P
         .unwrap_or_default();
     zones.sort_by_key(|z| (z.hops, std::cmp::Reverse(z.tier)));
     zones.truncate(6);
-    let ladder: Vec<Rung> = prices.map_or_else(Vec::new, |p| ladder(profile, data, p, opt));
+    let ladder: Vec<Rung> = prices.map_or_else(Vec::new, |p| ladder(profile, data, p, opt, _now));
     Advice { resource: profile.resource.clone(), style: profile.style.clone(), home: profile.home.clone(), bonus_city: profile.bonus_city().into(), zones, ladder }
 }
 
 /// One rung per tier of your resource, all in the bonus city (no teleport): buy the raw and the
 /// lower-tier refined there, refine with a full focus pool (53.9% return), sell the refined there
 /// (instant or order, whichever leaves more). Tiers without prices there are left out.
-pub fn ladder(profile: &Profile, data: &GameData, p: &Prices, opt: Options) -> Vec<Rung> {
+pub fn ladder(profile: &Profile, data: &GameData, p: &Prices, opt: Options, now: i64) -> Vec<Rung> {
     let bonus = profile.bonus_city();
     // without premium there is no focus: a plain 500-craft batch at the bonus city's 36.7%
     let rrr = if opt.premium { profit::RRR_BONUS_FOCUS } else { profit::RRR_BONUS };
@@ -113,12 +132,23 @@ pub fn ladder(profile: &Profile, data: &GameData, p: &Prices, opt: Options) -> V
         .filter_map(|tier| {
             let raw = profit::raw_id(tier, &profile.resource);
             let rec = data.recipes.get(&raw)?;
-            let raw_price = p.get(&raw, bonus)?.sell_min as f64;
+            let fresh = |q: crate::prices::Quote| (now - q.seen <= LADDER_MAX_AGE_SECS).then_some(q);
+            let raw_q = fresh(p.get(&raw, bonus)?)?;
+            let raw_price = raw_q.sell_min as f64;
+            let mut seen = raw_q.seen;
             let lower = match &rec.lower {
-                Some((l, n)) => Some((*n as f64, p.get(l, bonus)?.sell_min as f64)),
+                Some((l, n)) => {
+                    let q = fresh(p.get(l, bonus)?)?;
+                    seen = seen.min(q.seen);
+                    Some((*n as f64, q.sell_min as f64))
+                }
                 None => None,
             };
             let sale = profit::sale(p, &rec.refined, bonus, opt.premium)?;
+            if now - sale.seen > LADDER_MAX_AGE_SECS {
+                return None;
+            }
+            seen = seen.min(sale.seen);
             let crafts = if opt.premium { FOCUS_CAP / opt.focus(rec) } else { 500 };
             let c = crafts as f64;
             let raw_needed = (c * rec.raw_count as f64 * (1.0 - rrr)).ceil();
@@ -130,7 +160,9 @@ pub fn ladder(profile: &Profile, data: &GameData, p: &Prices, opt: Options) -> V
             let name = data.goods.iter().find(|g| g.0 == rec.refined).map_or(rec.refined.clone(), |g| g.1.clone());
             Some(Rung { tier, refined: name, crafts, raw_needed: raw_needed as u64, lower_needed: lower_needed as u64,
                         raw: raw.clone(), raw_price: raw_price as i64, lower: rec.lower.as_ref().map(|l| l.0.clone()),
-                        lower_price: lower.map_or(0, |(_, lp)| lp as i64), capital: capital.round() as i64, gain: (c * sale.per_unit - capital - fee).round() as i64 })
+                        lower_price: lower.map_or(0, |(_, lp)| lp as i64), capital: capital.round() as i64, gain: (c * sale.per_unit - capital - fee).round() as i64,
+                        focus_per_craft: opt.focus(rec), raw_count: rec.raw_count as u64, lower_count: lower.map_or(0, |(n, _)| n as u64),
+                        return_rate: rrr, sell_price: sale.price, sell_net: sale.per_unit, fee_per_craft: fee / c.max(1.0), seen })
         })
         .collect()
 }
@@ -150,9 +182,12 @@ mod tests {
             p.quotes.insert((i.into(), "Lymhurst".into()), Quote { sell_min: v, seen: 0 });
         }
         let opt = Options { premium: true, ..Default::default() };
-        let r = ladder(&Profile::default(), &d, &p, opt);
+        let r = ladder(&Profile::default(), &d, &p, opt, 0);
         // 30,000 / 54 = 555 crafts; raw ceil(555 x 2 x 0.461) = 512 x 118, lower ceil(555 x 0.461) = 256 x 137
         assert_eq!((r.len(), r[0].tier, r[0].crafts, r[0].capital), (1, 4, 555, 512 * 118 + 256 * 137));
         assert_eq!(r[0].gain, (555.0 * 248.0 * 0.935 - (512 * 118 + 256 * 137) as f64).round() as i64);
+        assert_eq!((r[0].focus_per_craft, r[0].raw_count, r[0].lower_count), (54, 2, 1));
+        // a day-old quote drops the tier
+        assert!(ladder(&Profile::default(), &d, &p, opt, LADDER_MAX_AGE_SECS + 1).is_empty());
     }
 }

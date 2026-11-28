@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Earnings: this session / today / this week, the bank, what to do with the bag, focus, trade.
+/// Log (was Earnings): what happened. This session / today / this week, the bank, premium worth.
 struct EarningsPane: View {
     let view: GameView
     let restart: () -> Void
@@ -8,11 +8,8 @@ struct EarningsPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             PeriodStats(view: view, restart: restart)
-            PremiumCard(view: view)
-            JournalCard(view: view)
             if let bank = view.bank, !bank.isEmpty { BankCard(items: bank, value: view.bank_value, kg: view.bank_kg) }
-            BagSection(view: view)
-            TradeList(view: view)
+            PremiumCard(view: view)
         }
     }
 }
@@ -104,24 +101,33 @@ struct BagSection: View {
     }
 }
 
-/// A stack: its best path, the best focus path when that is better, and the raw sale.
+/// A stack in one line: what to do with it and what it brings, then the alternatives in small
+/// print (selling here, refining) with how much more the best one gives (owner, 2026-11-28).
 struct PlanRow: View {
     let plan: GameView.Plan
 
     var body: some View {
         let best = plan.paths.first(where: \.best)
-        let focus = plan.paths.filter { $0.kind.hasSuffix("focus") }.max { $0.net < $1.net }
-        let raw = plan.paths.filter { $0.kind.hasPrefix("raw") }.max { $0.net < $1.net }
-        VStack(alignment: .leading, spacing: 4) {
+        let here = plan.paths.first { $0.kind == "raw-here" }
+        let others = plan.paths.filter { $0 != best }.sorted { $0.net > $1.net }.prefix(2)
+        VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
-                TierBadge(tier: plan.tier)
-                Text("\(formatted(plan.count)) \(plan.item)").font(.headline)
+                TierBadge(tier: plan.tier, enchant: enchantOf(plan.id))
+                Text("\(formatted(plan.count)) \(plan.item)").font(.headline).lineLimit(1)
                 Spacer()
-                if let b = best { Text(formatted(b.net)).font(.headline).foregroundStyle(Theme.A.good) }
+                if let b = best {
+                    Text(pathTitle(b)).font(.subheadline).lineLimit(1).help(pathDetail(b))
+                    Text(signed(b.net)).font(.headline).monospacedDigit().foregroundStyle(Theme.A.good).frame(minWidth: 70, alignment: .trailing)
+                }
             }
-            if let b = best { line(b, highlight: true) }
-            if let f = focus, f.net > (best?.net ?? 0) { line(f, highlight: false) }
-            if let r = raw, r != best { line(r, highlight: false) }
+            HStack(spacing: 0) {
+                Text(others.map { "\(shortTitle($0)) \(signed($0.net))" }.joined(separator: " · ")).help(others.map { pathTitle($0) + ": " + pathDetail($0) }.joined(separator: "\n"))
+                Spacer()
+                if let b = best, let h = here, b != h, b.net > h.net {
+                    Text("+\(compact(b.net - h.net)) vs selling here").foregroundStyle(Theme.A.good)
+                }
+            }
+            .font(.caption).foregroundStyle(Theme.A.muted)
             if !plan.missing.isEmpty {
                 Text("No price for " + plan.missing.joined(separator: ", ")).font(.caption).foregroundStyle(Theme.A.bad)
             }
@@ -129,13 +135,31 @@ struct PlanRow: View {
         .padding(.horizontal, 12).padding(.vertical, 8)
     }
 
-    private func line(_ p: GameView.Path, highlight: Bool) -> some View {
-        HStack {
-            Text(pathTitle(p)).font(.subheadline).foregroundStyle(highlight ? Theme.A.ink : Theme.A.muted)
-            Spacer()
-            Text(formatted(p.net)).font(.subheadline).monospacedDigit().foregroundStyle(highlight ? Theme.A.good : Theme.A.muted)
+    private func shortTitle(_ p: GameView.Path) -> String {
+        switch p.kind {
+        case "raw-here": return "sell here"
+        case "raw": return "raw in \(p.sell_city)"
+        case let k where k.hasSuffix("focus"): return "focus refine"
+        default: return "refine"
         }
-        .help(pathDetail(p))
+    }
+}
+
+/// Plan page: the bank's raw stacks, each with what to do with it.
+struct BankPlans: View {
+    let view: GameView
+    var body: some View {
+        if let plans = view.bank_plans, !plans.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    SectionTitle(text: "In the bank").help("Raw stacks in your bank (bag ledger), priced from \(Profile.current.home). City-to-city legs cost a teleport unless Settings › Profile says you walk.")
+                    Spacer()
+                    let gain = plans.compactMap { p in p.paths.first(where: \.best).map { b in b.net - (p.paths.first { $0.kind == "raw-here" }?.net ?? b.net) } }.reduce(0, +)
+                    if gain > 0 { Text("+\(compact(gain)) over selling all here").font(.subheadline).foregroundStyle(Theme.A.good) }
+                }
+                Card { ForEach(plans, id: \.self) { PlanRow(plan: $0) } }
+            }
+        }
     }
 }
 
@@ -183,7 +207,7 @@ struct TradeList: View {
                                 Text(t.enchant > 0 ? "\(t.name) .\(t.enchant)" : t.name).lineLimit(1)
                                 Text("\(t.buy_city) → \(t.sell_city), \(t.how == "instant" ? "instant" : "order")").font(.caption).foregroundStyle(Theme.A.muted)
                                 if let s = t.safe_hops { Text("safe \(s) maps").font(.caption).foregroundStyle(Theme.safety("blue").color) }
-                                if let f = t.hops, f < (t.safe_hops ?? .max) { Text("fast \(f) maps").font(.caption).foregroundStyle(Theme.safety("yellow").color) }
+                                if let f = t.hops, f < (t.safe_hops ?? .max) { Text("fast \(f) maps").font(.caption).foregroundStyle(Theme.warning) }
                             }
                         } trailing: {
                             Text("+\(formatted(t.net))").font(.headline).foregroundStyle(Theme.silver)
@@ -237,12 +261,12 @@ struct PremiumCard: View {
 /// sells. The best tier by profit per fame, and what the period's fame would have made.
 struct JournalCard: View {
     let view: GameView
-    @AppStorage("period") private var period = 0
     var body: some View {
         let js = view.journals ?? []
         if let best = js.max(by: { $0.per_kfame < $1.per_kfame }), best.profit > 0 {
             let ps = view.periods
-            let p = [ps?.session, ps?.today, ps?.week][period]
+            // this week's fame: its own fixed period, not the Log page's picker
+            let p = ps?.week
             let fame = max((p?.fame ?? 0) - (p?.kill_fame ?? 0), 0)
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
@@ -253,7 +277,7 @@ struct JournalCard: View {
                 }
                 Text("Best: T\(best.tier). Buy empty in \(best.empty_city) for \(formatted(best.empty)), sell full in \(best.full_city) for \(formatted(best.full)): +\(formatted(best.profit)) each, \(formatted(best.fame)) fame to fill.")
                 if fame > 0 {
-                    Text("Your \(formatted(fame)) fame (kills not counted) would have filled \(String(format: "%.1f", Double(fame) / Double(best.fame))) of them.")
+                    Text("This week's \(formatted(fame)) fame (kills not counted) would have filled \(String(format: "%.1f", Double(fame) / Double(best.fame))) of them.")
                         .font(.caption).foregroundStyle(Theme.A.muted)
                 }
                 HStack(spacing: 12) {

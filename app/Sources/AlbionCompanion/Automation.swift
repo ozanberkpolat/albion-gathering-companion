@@ -15,6 +15,7 @@ final class Automation {
         applyLoginItem()
         // one game run = one session: starting the game client ends the
         // previous session (archived) and opens a new one. The 30-minute idle split stays.
+        UNUserNotificationCenter.current().delegate = NotificationRouter.shared
         gameWatch = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { n in
             let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             guard app?.executableURL?.lastPathComponent == "Albion Online Client" else { return }
@@ -39,31 +40,65 @@ final class Automation {
         }
     }
 
-    /// Once a day: what today's focus is best spent on.
+    private var lastIslandSchedule = Date.distantPast
+
+    /// Notifications from the same focus plan as Today and Plan (FocusPlan): the refining day's
+    /// buy list in the morning, focus full, and crops ready 22 h after you leave the island.
     private func check(_ v: GameView) {
         let d = UserDefaults.standard
-        let wallet = knownWallet(v)
-        if d.bool(forKey: "focusNote"), v.premium_info?.active == true, let a = v.advice,
-           let r = a.ladder.filter({ $0.toBuy(v) <= wallet && $0.gain > 0 }).max(by: { $0.gain < $1.gain }) {
-            let today = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
-            if d.double(forKey: "focusNoteDay") < today {
-                d.set(today, forKey: "focusNoteDay")
-                notify("Today's focus", "T\(r.tier) \(r.refined): buy, refine with focus and sell in \(a.bonus_city), \(signed(r.gain))")
+        let today = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
+        func once(_ key: String, _ fire: () -> Void) {
+            if d.double(forKey: key) < today { d.set(today, forKey: key); fire() }
+        }
+        if d.bool(forKey: "focusNote"), v.premium_info?.active == true {
+            let plan = FocusPlan.make(v)
+            if DailyTasks.lymhurstDay, Calendar.current.component(.hour, from: Date()) >= 8, let line = plan.line {
+                once("focusNoteDay") { postNotification("Refining day in \(v.advice?.bonus_city ?? "the bonus city")", line, section: .plan) }
+            }
+            if let f = focusNow(v), f.left >= 29_500 {
+                once("focusFullDay") { postNotification("Your focus is full", (plan.line ?? "Spend it before it goes to waste") + ".", section: .plan) }
             }
         }
+        // on the island: (re)arm the harvest reminder for 22 h after the last time you were there
+        if Island.plants > 0, v.zone?.id.hasPrefix("@ISLAND@") == true, Date().timeIntervalSince(lastIslandSchedule) > 300 {
+            lastIslandSchedule = Date()
+            postNotification("Your crops are ready", "Harvest, plant and water on your island.", section: .plan, id: "crops", after: 22 * 3600)
+        }
     }
-
-    private func notify(_ title: String, _ body: String) { postNotification(title, body) }
 }
 
-/// A local notification from the app (it carries the app's icon).
-func postNotification(_ title: String, _ body: String) {
-    UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { ok, _ in
+/// Clicking a notification opens the window on the page it names.
+final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = NotificationRouter()
+    static let open = Notification.Name("openCompanionWindow")
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+        if let s = response.notification.request.content.userInfo["section"] as? String {
+            UserDefaults.standard.set(s, forKey: "section")
+        }
+        DispatchQueue.main.async { NotificationCenter.default.post(name: Self.open, object: nil) }
+        done()
+    }
+
+    // show it while the app is in front too
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done([.banner, .sound])
+    }
+}
+
+/// A local notification from the app (it carries the app's icon). `section` is the page a click
+/// opens; `id` replaces an earlier one with the same id; `after` delays it (seconds).
+func postNotification(_ title: String, _ body: String, section: WindowSection? = nil, id: String? = nil, after: TimeInterval? = nil) {
+    let center = UNUserNotificationCenter.current()
+    center.delegate = NotificationRouter.shared
+    center.requestAuthorization(options: [.alert, .sound]) { ok, _ in
         guard ok else { return }
         let n = UNMutableNotificationContent()
         n.title = title
         n.body = body
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: n, trigger: nil))
+        if let section { n.userInfo = ["section": section.rawValue] }
+        let trigger = after.map { UNTimeIntervalNotificationTrigger(timeInterval: max(1, $0), repeats: false) }
+        center.add(UNNotificationRequest(identifier: id ?? UUID().uuidString, content: n, trigger: trigger))
     }
 }
 

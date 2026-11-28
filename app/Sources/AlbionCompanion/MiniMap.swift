@@ -62,8 +62,8 @@ struct MiniMap: View {
                 SectionTitle(text: "Your harvests here")
                     .help("Click a square to mark it: once = chill (white), twice = danger (red), three times = clear. Best areas: the zone in an 8 x 8 grid, each cell shaded by what you harvested there over all sessions (nodes respawn in the same places). Colour = tier, or the enchant colour for enchanted resources (rim = tier), size = amount, faded = earlier sessions, white ring = you. Scroll or pinch to zoom, drag to pan, double-click to reset.")
                 Spacer()
-                Toggle("Best areas", isOn: $heat).toggleStyle(.button).controlSize(.mini)
-                Toggle("Top tier", isOn: $topOnly).toggleStyle(.button).controlSize(.mini)
+                Toggle("Best areas", isOn: $heat).toggleStyle(ChipToggleStyle()).controlSize(.mini)
+                Toggle("Top tier", isOn: $topOnly).toggleStyle(ChipToggleStyle()).controlSize(.mini)
                 if kinds.count > 1 {
                     Picker("Resource", selection: $kind) {
                         Text("All").tag("all")
@@ -113,13 +113,11 @@ struct MiniMap: View {
                 .help("Zoom out")
             Button { zoomTo(zoom * 1.5) } label: { Image(systemName: "plus") }
                 .help("Zoom in")
-            if zoom > 1 {
-                Button { reset() } label: { Image(systemName: "arrow.counterclockwise") }
-                    .help("Reset")
-            }
+            Button { reset() } label: { Image(systemName: "arrow.counterclockwise") }
+                .help("Reset").disabled(zoom <= 1)
         }
-        .buttonStyle(.borderless).controlSize(.small)
-        .padding(4).background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
+        .buttonStyle(.borderless).controlSize(.small).foregroundStyle(.white)
+        .padding(4).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 6))
         .padding(6)
     }
 
@@ -135,7 +133,7 @@ struct MiniMap: View {
             }
             Spacer()
             HStack(spacing: 4) {
-                Circle().stroke(Color.white, lineWidth: 2).frame(width: 9, height: 9)
+                Circle().stroke(Theme.A.ink, lineWidth: 2).frame(width: 9, height: 9)
                 Text("you").font(.system(size: 10)).foregroundStyle(Theme.A.muted)
             }
         }

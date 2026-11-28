@@ -8,13 +8,14 @@ struct ZonePane: View {
         if let zone = view.zone {
             VStack(alignment: .leading, spacing: 16) {
                 ZoneHeader(view: view)
+                // the map first: the live cards below come and go and used to move it mid-drag
+                if let m = view.map { MiniMap(map: m, height: 460, biome: zone.profile?.biome, zone: zone.id) }
                 if let n = view.node { NodeCardView(node: n) }
                 if let s = view.suggestion {
                     Text("Best here: T\(s.tier) \(Theme.resource(s.kind).lowercased()), \(formatted(s.price)) in \(s.city)")
                         .font(.headline).card(Theme.A.gold.opacity(0.5))
                 }
                 if let h = view.here_before { HistoryCard(summary: h) }
-                if let m = view.map { MiniMap(map: m, height: 460, biome: zone.profile?.biome, zone: zone.id) }
                 if let p = zone.profile {
                     HStack(alignment: .top, spacing: 16) {
                         resources(p).frame(maxWidth: .infinity, alignment: .leading)
@@ -197,7 +198,7 @@ struct ZoneMarkButtons: View {
                 Button {
                     m.toggle(id, name); mark = ZoneMark.of(id)?.key
                 } label: {
-                    Label(on ? m.label : m.off, systemImage: on ? m.icon + ".fill" : m.icon)
+                    Label(m.key == ZoneMark.chill.key ? "Chill" : "Danger", systemImage: on ? m.icon + ".fill" : m.icon)
                         .foregroundStyle(on && m.key == ZoneMark.danger.key ? m.color : Theme.A.ink)
                 }
                 .buttonStyle(.bordered).controlSize(.small)
@@ -221,20 +222,24 @@ struct ChillCard: View {
             VStack(alignment: .leading, spacing: 8) {
                 SectionTitle(text: "Chill zones")
                     .help("Yours are marked on the Zone page. Candidates: blue zones within 6 map changes whose main resource is what you gather; mob pressure is not measured yet.")
-                HStack(spacing: 8) {
+                FlowLayout(spacing: 8) {
                     ForEach(mine.sorted { $0.value < $1.value }, id: \.key) { _, name in
                         Label(name, systemImage: "cup.and.saucer.fill").font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 10).padding(.vertical, 5)
                             .background(Color.white, in: Capsule()).overlay(Capsule().stroke(Theme.A.ink.opacity(0.35), lineWidth: 1.5))
                     }
                     ForEach(more, id: \.self) { z in
-                        HStack(spacing: 4) {
-                            TierBadge(tier: z.tier)
-                            Text(z.name).font(.subheadline)
-                            Text(z.hops == 0 ? "here" : "\(z.hops) away").font(.caption).foregroundStyle(Theme.A.muted)
+                        Button { showRoute(to: z.id) } label: {
+                            HStack(spacing: 4) {
+                                TierBadge(tier: z.tier)
+                                Text(z.name).font(.subheadline)
+                                Text(z.hops == 0 ? "here" : "\(z.hops) away").font(.caption).foregroundStyle(Theme.A.muted)
+                            }
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .overlay(Capsule().stroke(Theme.A.edge))
+                            .contentShape(Capsule())
                         }
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .overlay(Capsule().stroke(Theme.A.edge))
+                        .buttonStyle(.plain).help("Click: route there on the World map.")
                     }
                 }
             }

@@ -4,6 +4,7 @@
 #[cfg(target_os = "macos")]
 pub mod capture;
 pub mod codes;
+pub mod farm;
 pub mod gamedata;
 pub mod journal;
 pub mod pcap;

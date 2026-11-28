@@ -165,6 +165,7 @@ fn main() {
     let mut premium_gold: u64 = albioncore::premium::DEFAULT_GOLD_COST;
     let mut focus_tier: u8 = 0;
     let mut profile = albioncore::profile::Profile::default();
+    let mut teleport_g = albioncore::travel::G_DEFAULT;
     let mut price_error: Option<String> = None;
     let mut asked: (Vec<String>, Option<Instant>) = (Vec::new(), None);
     // Own recording for finding new event codes (Settings › Advanced): game frames only.
@@ -300,7 +301,8 @@ fn main() {
                 dirty = true;
             }
             Ok(Input::TeleportG(g)) => {
-                data.teleport_g = g;
+                teleport_g = g;
+                data.teleport_g = if profile.walk { 0.0 } else { g };
                 dirty = true;
             }
             Ok(Input::Profile(p)) => {
@@ -310,6 +312,8 @@ fn main() {
                     asked = (Vec::new(), None);
                 }
                 profile = p;
+                // walking: every city-to-city leg costs nothing (the fee formula is linear in G)
+                data.teleport_g = if profile.walk { 0.0 } else { teleport_g };
                 dirty = true;
             }
             Ok(Input::FocusMult(g)) => {
@@ -336,6 +340,7 @@ fn main() {
         if !offline_prices {
             let mut want = session.wanted_prices(&data);
             want.extend(albioncore::journal::ids(&profile.resource));
+            want.extend(albioncore::farm::ids(&data.seeds));
             want.sort();
             want.dedup();
             let gap_ok = asked.1.is_none_or(|t| t.elapsed() > PRICE_MIN_GAP);
@@ -421,15 +426,32 @@ fn emit(s: &Session, past: &[Session], data: &GameData, capture: &str, prices: O
     // the ladder only offers tiers your Destiny Board lets you refine
     let board = all.iter().rev().find(|x| !x.destiny.is_empty());
     view.refine_max = board.and_then(|b| data.refine_max(&profile.resource, &b.destiny, &b.destiny_levels));
+    view.farm = prices.map_or_else(Vec::new, |p| albioncore::farm::crops(&data.seeds, p, s.premium_until.is_some_and(|u| u > now()), now() - 86400));
     view.unlocks = board.map_or_else(Vec::new, |b| data.next_unlocks(&profile.resource, &b.destiny, &b.destiny_levels, &b.destiny_progress));
     if let (Some(max), Some(a)) = (view.refine_max, view.advice.as_mut()) {
         a.ladder.retain(|r| r.tier <= max);
     }
     let day = day_start(now());
+    let spent = all.iter().flat_map(|x| x.focus_spent.iter()).filter(|e| e.0 >= day);
+    view.focus_today = spent.fold((0.0, 0.0), |(i, o), e| if e.1 { (i + e.2, o) } else { (i, o + e.2) });
     // the week starts on Monday (Unix day 0 was a Thursday); +12 h lands inside the local day
     let week = day - ((((day + 43200.0) / 86400.0).floor() as i64 + 3).rem_euclid(7) as f64) * 86400.0;
     let ledger = albioncore::session::bank_ledger(&all, data);
     view.bank_value = prices.map(|p| ledger.iter().filter(|(_, n)| **n > 0).filter_map(|(i, n)| Some(p.best(&data.items.get(i)?.id)?.1.sell_min as i64 * n)).sum());
+    // the bank's raw stacks get the same "what to do with it" as the bag, from your home city
+    view.bank_plans = prices.map_or_else(Vec::new, |p| {
+        let home = profile.home.as_str();
+        ledger
+            .iter()
+            .filter(|(_, n)| **n > 0)
+            .filter_map(|(i, n)| {
+                let it = data.items.get(i)?;
+                let mut plan = albioncore::profit::plan(&it.id, *n as u64, p, &data.recipes, opt, Some(home), Some(home), &fee, now())?;
+                plan.item = it.name.clone();
+                Some(albioncore::session::PlanView { id: it.id.clone(), tier: it.tier(), plan })
+            })
+            .collect()
+    });
     view.bank_kg = ledger.iter().filter(|(_, n)| **n > 0).filter_map(|(i, n)| Some(data.travel.get(&data.items.get(i)?.id)?.0 * *n as f64)).sum();
     view.focus = all.iter().filter_map(|x| x.focus).max_by(|a, b| a.1.total_cmp(&b.1));
     view.bank = Some(
