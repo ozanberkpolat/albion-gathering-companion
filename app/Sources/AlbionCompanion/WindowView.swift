@@ -128,6 +128,15 @@ struct WindowView: View {
     @ViewBuilder private var detail: some View {
         if section == .settings {
             SettingsView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if section == .map, let v = agent.view {
+            // the map fills the window, so no scroll view around it
+            VStack(alignment: .leading, spacing: 20) {
+                if let problem = agent.problem { notice(problem) }
+                if !v.tracking { notice("Your character is not known yet: change map once.") }
+                WorldMapPane(view: v)
+            }
+            .padding(.horizontal, 28).padding(.vertical, 22)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -177,6 +186,7 @@ struct RouteCard: View {
                     let risky = Set(f.steps.map(\.safety)).contains("red") ? "through red: full loot" : "through yellow: flagged players can attack, no full loot"
                     leg("Fast", f, w.to, Theme.safety("yellow").color, risky)
                 }
+                if let h = haulLine(view.bank_kg) { Text(h).font(.caption).foregroundStyle(Theme.A.muted) }
             }
             .card(Theme.safety("blue").color.opacity(0.5))
         }

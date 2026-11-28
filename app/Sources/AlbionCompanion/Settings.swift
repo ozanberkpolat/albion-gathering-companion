@@ -20,6 +20,7 @@ struct SettingsView: View {
     @AppStorage("profileRisk") private var risk = "yellow"
     @AppStorage("profilePremium") private var premium = "auto"
     @AppStorage("routePref") private var routePref = "safe"
+    @AppStorage("carryKg") private var carryKg = 0
 
     var body: some View {
         Form {
@@ -38,6 +39,11 @@ struct SettingsView: View {
                 .help("Premium halves the market tax (4% vs 8%) and gives 10,000 focus a day. Without it, the plans refine without focus.")
                 Picker("Route preference", selection: $routePref) { Text("Safe (blue only)").tag("safe"); Text("Fast (within your risk)").tag("fast") }
                     .help("The Map page's route planner starts with this; you can switch there with one click.")
+                LabeledContent("Carry weight for the haul") {
+                    TextField("0", value: $carryKg, format: .number).multilineTextAlignment(.trailing).frame(width: 70)
+                    Text("kg").foregroundStyle(Theme.A.muted)
+                }
+                .help("Most you carry without slowing down, on the mount you haul with: hover the weight bar in the game's inventory. Used for how many trips the bank takes. 0 = not set.")
             }
             .onChange(of: resource) { _, _ in Agent.shared.sendProfile() }
             .onChange(of: style) { _, _ in Agent.shared.sendProfile() }

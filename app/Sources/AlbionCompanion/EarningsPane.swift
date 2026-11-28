@@ -8,7 +8,9 @@ struct EarningsPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             PeriodStats(view: view, restart: restart)
-            if let bank = view.bank, !bank.isEmpty { BankCard(items: bank, value: view.bank_value) }
+            PremiumCard(view: view)
+            JournalCard(view: view)
+            if let bank = view.bank, !bank.isEmpty { BankCard(items: bank, value: view.bank_value, kg: view.bank_kg) }
             BagSection(view: view)
             TradeList(view: view)
         }
@@ -51,6 +53,7 @@ struct PeriodStats: View {
 struct BankCard: View {
     let items: [GameView.Item]
     let value: Int?
+    var kg: Double? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -63,6 +66,7 @@ struct BankCard: View {
                     HStack(spacing: 5) { TierBadge(tier: i.tier); Text("\(formatted(i.count)) \(i.name)") }
                 }
             }
+            if let h = haulLine(kg) { Text(h).font(.caption).foregroundStyle(Theme.A.muted) }
         }
         .card()
     }
@@ -187,6 +191,81 @@ struct TradeList: View {
                     }
                 }
             }
+        }
+    }
+}
+
+/// "120 kg in the bank: 2 trips" from the carry weight in Settings.
+func haulLine(_ kg: Double?) -> String? {
+    guard let kg, kg >= 1 else { return nil }
+    let carry = UserDefaults.standard.integer(forKey: "carryKg")
+    guard carry > 0 else { return "~\(Int(kg)) kg in the bank. Set your carry weight in Settings › Profile to see the trips." }
+    let trips = Int((kg / Double(carry)).rounded(.up))
+    return "~\(Int(kg)) kg in the bank: \(trips) \(trips == 1 ? "trip" : "trips") at \(carry) kg."
+}
+
+/// Is premium worth it: its silver cost at today's gold price against what it brought you in the
+/// last 30 days (+50% gathering, loot and fame, half the tax) plus a month of focus.
+struct PremiumCard: View {
+    let view: GameView
+    var body: some View {
+        if let p = view.premium_info, let cost = p.cost_silver, let value = p.month_value, p.sessions > 0 {
+            let worth = value >= cost
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    SectionTitle(text: "Is premium worth it?")
+                        .help("Premium: +50% gathering, mob silver and fame, 4% tax instead of 8%, 10,000 focus a day. Gold cost per 30 days is in Settings › Advanced.")
+                    Spacer()
+                    Text(worth ? "Yes" : "Not at your pace").font(.headline).foregroundStyle(worth ? Theme.A.good : Theme.A.bad)
+                }
+                Text("Costs ~\(compact(cost)) silver (\(formatted(p.gold_cost)) gold at \(formatted(p.gold_price ?? 0)) each). Brings ~\(compact(value)) a month at your pace.")
+                Text(["gathering +\(compact(p.gather_bonus))", "mob silver +\(compact(p.loot_bonus))", "tax +\(compact(p.tax_bonus))",
+                      p.focus_daily.map { "focus +\(compact($0 * 30))" }].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(Theme.A.muted)
+                if let h = p.break_even_hours {
+                    Text(h == 0 ? "The focus alone pays for it." : "Pays for itself after ~\(h) h of play a month.").font(.caption).foregroundStyle(Theme.A.muted)
+                }
+                Text("\(p.measured ? "Measured" : "Estimated") from \(p.sessions) sessions, \(String(format: "%.1f", p.hours)) h in the last 30 days.")
+                    .font(.caption2).foregroundStyle(Theme.A.muted)
+            }
+            .card()
+        }
+    }
+}
+
+/// Labourer journals: an empty one in the bag fills with the fame of your gathering; a full one
+/// sells. The best tier by profit per fame, and what the period's fame would have made.
+struct JournalCard: View {
+    let view: GameView
+    @AppStorage("period") private var period = 0
+    var body: some View {
+        let js = view.journals ?? []
+        if let best = js.max(by: { $0.per_kfame < $1.per_kfame }), best.profit > 0 {
+            let ps = view.periods
+            let p = [ps?.session, ps?.today, ps?.week][period]
+            let fame = max((p?.fame ?? 0) - (p?.kill_fame ?? 0), 0)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    SectionTitle(text: "Labourer journals")
+                        .help("Carry an empty journal of your resource while gathering: it fills with the fame. Profit = a full one sold after tax and listing fee, minus the empty one. Prices up to a day old.")
+                    Spacer()
+                    if fame > 0 { Text("+~\(compact(fame * best.per_kfame / 1000))").font(.headline).foregroundStyle(Theme.silver) }
+                }
+                Text("Best: T\(best.tier). Buy empty in \(best.empty_city) for \(formatted(best.empty)), sell full in \(best.full_city) for \(formatted(best.full)): +\(formatted(best.profit)) each, \(formatted(best.fame)) fame to fill.")
+                if fame > 0 {
+                    Text("Your \(formatted(fame)) fame (kills not counted) would have filled \(String(format: "%.1f", Double(fame) / Double(best.fame))) of them.")
+                        .font(.caption).foregroundStyle(Theme.A.muted)
+                }
+                HStack(spacing: 12) {
+                    ForEach(js, id: \.self) { j in
+                        HStack(spacing: 4) {
+                            TierBadge(tier: j.tier)
+                            Text("\(signed(j.profit))").font(.caption).monospacedDigit().foregroundStyle(j.profit > 0 ? Theme.A.ink : Theme.A.bad)
+                        }
+                    }
+                }
+            }
+            .card()
         }
     }
 }

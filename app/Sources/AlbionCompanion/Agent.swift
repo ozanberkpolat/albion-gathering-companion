@@ -162,6 +162,11 @@ struct GameView: Decodable {
         let focus: [FocusUse]
     }
     let premium_info: PremiumInfo?
+    struct Journal: Decodable, Hashable {
+        let tier: Int; let fame: Int; let empty: Int; let empty_city: String; let full: Int; let full_city: String; let profit: Int; let per_kfame: Int
+    }
+    let journals: [Journal]?
+    let bank_kg: Double?
 }
 
 /// Runs the bundled albion-agent as a child process and publishes its latest view.

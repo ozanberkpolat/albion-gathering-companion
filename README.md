@@ -42,6 +42,10 @@ and **live market prices**, in a window next to the game.
 | **Your own map** | Where *you* harvested in this zone over all sessions, with the areas that paid best. Enchanted finds in their in-game colours. |
 | **Earnings** | This session, today and this week: time, units, silver per hour, wallet change, fame. Plus a bank ledger. |
 | **Route planner** | A world map drawn from the game's zone data (no game art). Click any zone: a safe (all blue) or fast route from where you stand, around zones you marked as danger. |
+| **Map filter** | Show the zones with a resource at a tier (say T5 fiber) and route to the nearest one. |
+| **Is premium worth it?** | Premium's silver cost at today's gold price against what it brought you in the last 30 days. |
+| **Labourer journals** | The most profitable journal tier for your resource, and what your gathering fame would have filled. |
+| **Haul trips** | Kilograms in the bank and how many trips they take at your carry weight. |
 | **Routes** | On haul days, the walk from home to your resource's bonus city: safe (all blue) and, when shorter, fast (through yellow). Trade routes show both too. |
 
 | Your own map | Your bag, priced |

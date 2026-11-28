@@ -5,6 +5,7 @@
 pub mod capture;
 pub mod codes;
 pub mod gamedata;
+pub mod journal;
 pub mod pcap;
 pub mod photon;
 pub mod premium;

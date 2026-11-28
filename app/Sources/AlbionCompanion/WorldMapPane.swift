@@ -5,7 +5,7 @@ import SwiftUI
 /// to it from where you stand; safe = blue zones only, fast = fewest maps within your risk
 /// setting. Both go around zones you marked as danger when another way exists.
 struct WorldMap {
-    struct Zone { let id: String; let name: String; let pos: CGPoint?; let safety: String; let city: Bool }
+    struct Zone { let id: String; let name: String; let pos: CGPoint?; let safety: String; let city: Bool; var res: [(kind: String, tier: Int)] = [] }
     let zones: [String: Zone]
     let links: [String: [String]]
     let bounds: CGRect
@@ -21,6 +21,12 @@ struct WorldMap {
             let pos = Double(r[2]).flatMap { x in Double(r[3]).map { CGPoint(x: x, y: $0) } }
             zones[r[0]] = Zone(id: r[0], name: r[1], pos: pos, safety: r[4], city: r[5] == "1")
         }
+        // resources per zone (zones.tsv: "fiber:4:200;hide:4:66"), for the map filter
+        for r in rows("zones.tsv") where r.count >= 6 {
+            zones[r[0]]?.res = r[5].split(separator: ";").compactMap { e in
+                let f = e.split(separator: ":"); return f.count >= 2 ? (String(f[0]), Int(f[1]) ?? 0) : nil
+            }
+        }
         var links: [String: [String]] = [:]
         for r in rows("links.tsv") where r.count >= 2 { links[r[0]] = r[1].split(separator: ",").map(String.init) }
         let ps = zones.values.compactMap(\.pos)
@@ -33,10 +39,16 @@ struct WorldMap {
 
     /// Shortest walk from `a` to `b` through zones no riskier than `max`, around `avoid` when it can.
     func route(_ a: String, _ b: String, max: String, avoid: Set<String>) -> [String]? {
-        bfs(a, b, max: max, avoid: avoid.subtracting([a, b])) ?? (avoid.isEmpty ? nil : bfs(a, b, max: max, avoid: []))
+        bfs(a, { $0 == b }, max: max, avoid: avoid.subtracting([a, b])) ?? (avoid.isEmpty ? nil : bfs(a, { $0 == b }, max: max, avoid: []))
     }
 
-    private func bfs(_ a: String, _ b: String, max: String, avoid: Set<String>) -> [String]? {
+    /// The closest zone (in map changes) that passes `goal`, with the walk there.
+    func nearest(_ a: String, max: String, avoid: Set<String>, _ goal: @escaping (String) -> Bool) -> [String]? {
+        let g = { (z: String) in z != a && goal(z) }
+        return bfs(a, g, max: max, avoid: avoid.subtracting([a])) ?? (avoid.isEmpty ? nil : bfs(a, g, max: max, avoid: []))
+    }
+
+    private func bfs(_ a: String, _ goal: (String) -> Bool, max: String, avoid: Set<String>) -> [String]? {
         let limit = Self.rank(max) ?? 0
         func ok(_ id: String) -> Bool {
             guard !avoid.contains(id), let z = zones[id] else { return false }
@@ -46,7 +58,7 @@ struct WorldMap {
         var queue = [a], i = 0
         while i < queue.count {
             let z = queue[i]; i += 1
-            if z == b {
+            if goal(z) {
                 var path = [z]
                 while let p = prev[path.last!], !p.isEmpty { path.append(p) }
                 return path.reversed()
@@ -64,6 +76,8 @@ struct WorldMapPane: View {
     let view: GameView
     @AppStorage("routePref") private var pref = "safe"
     @AppStorage("routeTo") private var dest = ""
+    @AppStorage("mapKind") private var kind = ""
+    @AppStorage("mapTier") private var tier = 0
     @State private var hover: String?
     @State private var scale: CGFloat = 1
     @State private var pinch: CGFloat = 1
@@ -80,9 +94,16 @@ struct WorldMapPane: View {
         return map.zones.values.first { $0.name == Profile.current.home }?.id ?? "0000"
     }
 
+    /// The map filter: zones with that resource (at that tier, or any).
+    private func matches(_ z: WorldMap.Zone) -> Bool {
+        !kind.isEmpty && z.res.contains { $0.kind == kind && (tier == 0 || $0.tier == tier) }
+    }
+
+    private var maxRisk: String { pref == "safe" ? "blue" : Profile.current.risk }
+
     private var route: [String]? {
         guard !dest.isEmpty, dest != from else { return nil }
-        return map.route(from, dest, max: pref == "safe" ? "blue" : Profile.current.risk, avoid: Set(ZoneMark.danger.all.keys))
+        return map.route(from, dest, max: maxRisk, avoid: Set(ZoneMark.danger.all.keys))
     }
 
     var body: some View {
@@ -94,8 +115,9 @@ struct WorldMapPane: View {
                     .pickerStyle(.segmented).labelsHidden().frame(width: 160)
                 Spacer()
                 if !dest.isEmpty { Button("Clear") { dest = "" }.controlSize(.small) }
-                Link("Albion Free Market planner", destination: URL(string: "https://albionfreemarket.com/maps")!).font(.caption)
+                Link("Albion Free Market planner", destination: URL(string: "https://albionfreemarket.com/albion-map")!).font(.caption)
             }
+            filterBar
             summary
             GeometryReader { geo in
                 canvas(geo.size)
@@ -118,7 +140,7 @@ struct WorldMapPane: View {
                         }
                     }
             }
-            .frame(height: 640)
+            .frame(minHeight: 360, maxHeight: .infinity)
             .background(Color(red: 0.30, green: 0.36, blue: 0.38), in: RoundedRectangle(cornerRadius: 12))
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.A.edge))
@@ -171,8 +193,10 @@ struct WorldMapPane: View {
                 var d = Path()
                 d.move(to: CGPoint(x: c.x, y: c.y - rr)); d.addLine(to: CGPoint(x: c.x + rr, y: c.y))
                 d.addLine(to: CGPoint(x: c.x, y: c.y + rr)); d.addLine(to: CGPoint(x: c.x - rr, y: c.y)); d.closeSubpath()
-                let dim = !path.isEmpty && !onRoute.contains(z.id)
-                ctx.fill(d, with: .color(color(z).opacity(dim ? 0.45 : 0.9)))
+                let hit = matches(z)
+                let dim = (!path.isEmpty && !onRoute.contains(z.id)) || (!kind.isEmpty && !hit && !z.city)
+                ctx.fill(d, with: .color(color(z).opacity(dim ? 0.3 : 0.9)))
+                if hit { ctx.stroke(d, with: .color(Theme.A.gold), lineWidth: 3) }
                 if marked[z.id] != nil { ctx.stroke(d, with: .color(Theme.A.bad), lineWidth: 2.5) }
                 if chill[z.id] != nil { ctx.stroke(d, with: .color(.white), lineWidth: 2.5) }
                 if z.id == hover { ctx.stroke(d, with: .color(.white.opacity(0.9)), lineWidth: 1.5) }
@@ -213,6 +237,33 @@ struct WorldMapPane: View {
             if d <= r, d < (best?.1 ?? .infinity) { best = (z.id, d) }
         }
         return best?.0
+    }
+
+    // MARK: filter
+
+    private var filterBar: some View {
+        let found = map.zones.values.filter(matches).count
+        return HStack(spacing: 10) {
+            Picker("Resource", selection: $kind) {
+                Text("All zones").tag("")
+                ForEach(["fiber", "wood", "hide", "ore", "rock"], id: \.self) { Text(Theme.resource($0)).tag($0) }
+            }
+            .frame(width: 150)
+            Picker("Tier", selection: $tier) {
+                Text("Any tier").tag(0)
+                ForEach(2...8, id: \.self) { Text("T\($0)").tag($0) }
+            }
+            .frame(width: 110).disabled(kind.isEmpty)
+            if !kind.isEmpty {
+                Text("\(found) zones").font(.subheadline).foregroundStyle(Theme.A.gold)
+                Button("Route to the nearest") {
+                    if let r = map.nearest(from, max: maxRisk, avoid: Set(ZoneMark.danger.all.keys), { map.zones[$0].map(matches) ?? false }) { dest = r.last ?? "" }
+                }
+                .controlSize(.small).disabled(found == 0)
+                .help("The closest of these zones you can reach with the Safe / Fast setting.")
+            }
+        }
+        .labelsHidden()
     }
 
     // MARK: route text

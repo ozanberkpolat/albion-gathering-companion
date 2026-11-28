@@ -1074,11 +1074,13 @@ impl Session {
                 crate::trade::routes(data, p, self.premium_until.is_some_and(|u| u > now), now, self.city(data).as_deref())
             }),
             premium_info: None,
+            journals: Vec::new(),
             today: None,
             walk: None,
             periods: None,
             bank: None,
             bank_value: None,
+            bank_kg: 0.0,
             bag_source: if self.inventory.known() { "inventory" } else { "session" }.into(),
             inventory: self.inventory.known().then(|| self.inventory.contents().iter().map(item).collect()),
             map: self.zone.as_ref().and_then(|z| {
@@ -1606,6 +1608,8 @@ pub struct View {
     pub trades: Vec<crate::trade::Trade>,
     /// Premium screen (filled by the agent, which knows the gold setting).
     pub premium_info: Option<crate::premium::PremiumInfo>,
+    /// Set by the agent (it knows the profile's resource): labourer journals per tier.
+    pub journals: Vec<crate::journal::Journal>,
     /// Set by the agent (it knows the local day).
     pub today: Option<Today>,
     /// Set by the agent: the Thetford <-> Lymhurst blue walk and where you are on it.
@@ -1615,6 +1619,8 @@ pub struct View {
     /// Set by the agent: what the bank holds by the bag ledger (bank_ledger), and its worth.
     pub bank: Option<Vec<ItemCount>>,
     pub bank_value: Option<i64>,
+    /// Set by the agent: kg of what is in the bank (items with a known weight), for the haul.
+    pub bank_kg: f64,
 }
 
 #[derive(Debug, Serialize)]

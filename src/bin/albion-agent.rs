@@ -322,7 +322,10 @@ fn main() {
             Err(mpsc::RecvTimeoutError::Disconnected) => return,
         }
         if !offline_prices {
-            let want = session.wanted_prices(&data);
+            let mut want = session.wanted_prices(&data);
+            want.extend(albioncore::journal::ids(&profile.resource));
+            want.sort();
+            want.dedup();
             let gap_ok = asked.1.is_none_or(|t| t.elapsed() > PRICE_MIN_GAP);
             let stale = asked.1.is_none_or(|t| t.elapsed() > PRICE_REFRESH);
             if !want.is_empty() && gap_ok && (want != asked.0 || stale) {
@@ -396,6 +399,8 @@ fn emit(s: &Session, past: &[Session], data: &GameData, capture: &str, prices: O
         t.safe_hops = hops(&t.buy_city, &t.sell_city, "blue");
     }
     view.chill_candidates = s.chill_candidates(data, &profile.resource);
+    // journals trade thinly: a day-old price still says enough
+    view.journals = prices.map_or_else(Vec::new, |p| albioncore::journal::journals(&profile.resource, p, s.premium_until.is_some_and(|u| u > now()), now() - 86400));
     let opt = albioncore::profit::Options { premium: s.premium_until.is_some_and(|u| u > now()), station_price, focus_mult: data.focus_mult };
     let fee = |id: &str, n: u64, a: &str, b: &str| albioncore::travel::fee(data, id, n, a, b).unwrap_or(0);
     view.advice = Some(albioncore::profile::advice(profile, s, data, prices, opt, &fee, now()));
@@ -406,6 +411,7 @@ fn emit(s: &Session, past: &[Session], data: &GameData, capture: &str, prices: O
     let week = day - ((((day + 43200.0) / 86400.0).floor() as i64 + 3).rem_euclid(7) as f64) * 86400.0;
     let ledger = albioncore::session::bank_ledger(&all, data);
     view.bank_value = prices.map(|p| ledger.iter().filter(|(_, n)| **n > 0).filter_map(|(i, n)| Some(p.best(&data.items.get(i)?.id)?.1.sell_min as i64 * n)).sum());
+    view.bank_kg = ledger.iter().filter(|(_, n)| **n > 0).filter_map(|(i, n)| Some(data.travel.get(&data.items.get(i)?.id)?.0 * *n as f64)).sum();
     view.bank = Some(
         ledger
             .iter()
