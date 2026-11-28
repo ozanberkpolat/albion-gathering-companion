@@ -81,6 +81,8 @@ struct WorldMapPane: View {
     @State private var hover: String?
     @State private var scale: CGFloat = 1
     @State private var pinch: CGFloat = 1
+    @State private var pinchBase: CGFloat?
+    @State private var mapSize: CGSize = .zero
     @State private var offset: CGSize = .zero
     @State private var drag: CGSize = .zero
     @State private var wheel = WheelZoom()
@@ -122,7 +124,12 @@ struct WorldMapPane: View {
             GeometryReader { geo in
                 canvas(geo.size)
                     .contentShape(Rectangle())
-                    .gesture(MagnifyGesture().onChanged { pinch = $0.magnification }.onEnded { _ in scale = zoom; pinch = 1 })
+                    .gesture(MagnifyGesture().onChanged { v in
+                        if pinchBase == nil { pinchBase = scale }
+                        zoomTo((pinchBase ?? 1) * v.magnification)
+                    }.onEnded { _ in pinchBase = nil })
+                    .onAppear { mapSize = geo.size }
+                    .onChange(of: geo.size) { _, s in mapSize = s }
                     .simultaneousGesture(DragGesture(minimumDistance: 4).onChanged { drag = $0.translation }.onEnded { _ in
                         offset = CGSize(width: offset.width + drag.width, height: offset.height + drag.height); drag = .zero
                     })
@@ -144,10 +151,23 @@ struct WorldMapPane: View {
             .background(Color(red: 0.30, green: 0.36, blue: 0.38), in: RoundedRectangle(cornerRadius: 12))
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.A.edge))
-            .onAppear { wheel.start { dy in scale = min(max(zoom * exp(dy * 0.08), 1), 12); if scale == 1 { offset = .zero } } }
+            .onAppear { wheel.start { dy in zoomTo(zoom * exp(dy * 0.08)) } }
             .onDisappear { wheel.stop() }
             if let r = route { steps(r) }
         }
+    }
+
+    /// Zoom about where you stand (your zone stays put on screen), not the middle of the map.
+    private func zoomTo(_ z: CGFloat) {
+        let new = min(max(z, 1), 12), old = zoom
+        if new == 1 { scale = 1; offset = .zero; return }
+        if let p = map.zones[from]?.pos, mapSize.width > 0 {
+            let b = map.bounds
+            let fit = min(mapSize.width / b.width, mapSize.height / b.height) * 0.94
+            offset.width += (p.x - b.midX) * fit * (old - new)
+            offset.height += (b.midY - p.y) * fit * (old - new)
+        }
+        scale = new
     }
 
     // MARK: drawing

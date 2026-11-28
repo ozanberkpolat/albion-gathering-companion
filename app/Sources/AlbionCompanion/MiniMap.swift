@@ -20,6 +20,7 @@ struct MiniMap: View {
     @State private var scale: CGFloat = 1
     @State private var wheel = WheelZoom()
     @State private var pinch: CGFloat = 1
+    @State private var pinchBase: CGFloat?
     @State private var offset: CGSize = .zero
     @State private var drag: CGSize = .zero
     @State private var canvasSize: CGSize = .zero
@@ -76,7 +77,10 @@ struct MiniMap: View {
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.A.edge))
                 .contentShape(Rectangle())
-                .gesture(MagnifyGesture().onChanged { pinch = $0.magnification }.onEnded { _ in scale = zoom; pinch = 1 })
+                .gesture(MagnifyGesture().onChanged { v in
+                    if pinchBase == nil { pinchBase = scale }
+                    zoomTo((pinchBase ?? 1) * v.magnification)
+                }.onEnded { _ in pinchBase = nil })
                 .simultaneousGesture(DragGesture().onChanged { drag = $0.translation }.onEnded { _ in
                     offset = CGSize(width: offset.width + drag.width, height: offset.height + drag.height); drag = .zero
                 })
@@ -86,10 +90,7 @@ struct MiniMap: View {
                 // mouse wheel / two-finger scroll over the map zooms it (the page does not scroll then)
                 .onHover { wheel.over = $0 }
                 .onAppear {
-                    wheel.start { dy in
-                        scale = min(max(zoom * exp(dy * 0.08), 1), 8)
-                        if scale == 1 { offset = .zero }
-                    }
+                    wheel.start { dy in zoomTo(zoom * exp(dy * 0.08)) }
                 }
                 .onDisappear { wheel.stop() }
                 .onAppear { marks = CellMarks.of(zone) }
@@ -102,9 +103,9 @@ struct MiniMap: View {
 
     private var zoomButtons: some View {
         HStack(spacing: 2) {
-            Button { scale = max(zoom / 1.5, 1); if scale == 1 { offset = .zero } } label: { Image(systemName: "minus") }
+            Button { zoomTo(zoom / 1.5) } label: { Image(systemName: "minus") }
                 .help("Zoom out")
-            Button { scale = min(zoom * 1.5, 8) } label: { Image(systemName: "plus") }
+            Button { zoomTo(zoom * 1.5) } label: { Image(systemName: "plus") }
                 .help("Zoom in")
             if zoom > 1 {
                 Button { reset() } label: { Image(systemName: "arrow.counterclockwise") }
@@ -147,6 +148,20 @@ struct MiniMap: View {
     }
 
     private func reset() { scale = 1; pinch = 1; offset = .zero; drag = .zero }
+
+    /// Zoom about where you stand (you stay put on screen); the middle when you are not here.
+    private func zoomTo(_ z: CGFloat) {
+        let new = min(max(z, 1), 8), old = zoom
+        if new == 1 { reset(); return }
+        if let me = map.me, me.count == 2, canvasSize.width > 0 {
+            let side = min(canvasSize.width, canvasSize.height)
+            let f = fraction(me[0], me[1])
+            let px = (canvasSize.width - side) / 2 + f.x * side, py = (canvasSize.height - side) / 2 + f.y * side
+            offset.width += (px - canvasSize.width / 2) * (old - new)
+            offset.height += (py - canvasSize.height / 2) * (old - new)
+        }
+        scale = new
+    }
 
     private var canvas: some View {
         Canvas { ctx, size in
