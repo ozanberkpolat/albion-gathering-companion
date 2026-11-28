@@ -147,6 +147,8 @@ struct GuidePane: View {
         return VStack(alignment: .leading, spacing: 8) {
             SectionTitle(text: view.premium == false ? "Refining ladder (500 crafts, no focus)" : "Refining ladder (30,000 focus)")
                 .help("Buy the raw in \(view.advice?.bonus_city ?? "the bonus city"), refine with focus there, sell there; fees included. Live prices. Your wallet: \(compact(wallet)) (last seen); fiber in your bank and bag is taken off; open sell orders are not counted.")
+            Text(view.refine_max.map { "Your Destiny Board opens refining up to T\($0): higher tiers are left out." } ?? "Change map once so the game sends your Destiny Board; until then every tier is shown.")
+                .font(.caption).foregroundStyle(Theme.A.muted)
             Card {
                 ForEach(rungs, id: \.self) { r in
                     Row {

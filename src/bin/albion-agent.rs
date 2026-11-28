@@ -406,6 +406,12 @@ fn emit(s: &Session, past: &[Session], data: &GameData, capture: &str, prices: O
     view.advice = Some(albioncore::profile::advice(profile, s, data, prices, opt, &fee, now()));
     view.today = Some(today);
     let all: Vec<&Session> = past.iter().chain(std::iter::once(s)).collect();
+    // the ladder only offers tiers your Destiny Board lets you refine
+    let board = all.iter().rev().find(|x| !x.destiny.is_empty()).map_or(&[][..], |x| x.destiny.as_slice());
+    view.refine_max = data.refine_max(&profile.resource, board);
+    if let (Some(max), Some(a)) = (view.refine_max, view.advice.as_mut()) {
+        a.ladder.retain(|r| r.tier <= max);
+    }
     let day = day_start(now());
     // the week starts on Monday (Unix day 0 was a Thursday); +12 h lands inside the local day
     let week = day - ((((day + 43200.0) / 86400.0).floor() as i64 + 3).rem_euclid(7) as f64) * 86400.0;

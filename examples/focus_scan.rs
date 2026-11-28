@@ -7,7 +7,7 @@ fn main() {
     for r in pcap::records(&bytes).expect("pcap") {
         let Some(d) = pcap::frame(r.skip, r.ts, &r.frame, 5056) else { continue };
         for m in dec.feed(d.server, d.payload) {
-            if m.code == Some(10) && format!("{:?}", m.kind).contains("Event") {
+            if m.code == std::env::args().nth(2).and_then(|c| c.parse().ok()).or(Some(10)) && format!("{:?}", m.kind).contains("Event") {
                 let mut p: Vec<_> = m.params.iter().collect();
                 p.sort_by_key(|x| *x.0);
                 println!("{:.0} {:?}", d.ts, p);

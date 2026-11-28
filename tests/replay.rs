@@ -370,3 +370,22 @@ fn focus_update_sets_focus_left() {
     s.apply(3.0, &Message { kind: Kind::Event, code: Some(10), params: HashMap::from([(0, Value::Int(8)), (3, Value::Float(5.0))]) });
     assert_eq!(s.focus, Some((29_880.0, 2.0)));
 }
+
+/// The 2026-11-26 capture carries the Destiny Board: cloth refining open up to T4.
+#[test]
+#[ignore = "needs a game capture in tests/fixtures/ (not shipped: it holds other players' names)"]
+fn destiny_board_says_refine_up_to_t4() {
+    use albioncore::{gamedata::GameData, pcap, Decoder, Session};
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let data = GameData::load(&dir.join("data")).unwrap();
+    let bytes = std::fs::read(dir.join("tests/fixtures/spike-2026-11-26.pcap")).unwrap();
+    let (mut dec, mut s) = (Decoder::new(), Session::default());
+    for r in pcap::records(&bytes).unwrap() {
+        let Some(d) = pcap::frame(r.skip, r.ts, &r.frame, 5056) else { continue };
+        for m in dec.feed(d.server, d.payload) {
+            s.apply(d.ts, &m);
+        }
+    }
+    assert_eq!(data.refine_max("FIBER", &s.destiny), Some(4));
+    assert_eq!(data.refine_max("FIBER", &[]), None);
+}

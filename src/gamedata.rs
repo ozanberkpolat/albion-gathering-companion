@@ -71,6 +71,8 @@ pub struct GameData {
     pub focus_mult: f64,
     /// (city, city) -> map changes on the shortest route through blue/yellow zones only.
     pub city_hops: HashMap<(String, String), u8>,
+    /// Destiny Board node index -> id ("CRAFT_REFINE_FIBER_T4"), data/destiny.txt (may be empty).
+    pub destiny: Vec<String>,
 }
 
 /// Instance clusters get a fresh id each time ("@RANDOMDUNGEON@<uuid>", "@MISTS@<uuid>",
@@ -162,6 +164,7 @@ impl GameData {
         d.teleport_g = crate::travel::G_DEFAULT;
         d.focus_mult = 1.0;
         d.city_hops = d.safe_city_hops();
+        d.destiny = read("destiny.txt").unwrap_or_default().lines().filter_map(|l| Some(l.split_once('\t')?.1.to_string())).collect();
         Ok(d)
     }
 
@@ -188,6 +191,16 @@ impl GameData {
             }
         }
         out
+    }
+
+    /// Highest tier of `resource` (FIBER, HIDE, ...) the unlocked Destiny Board nodes let you
+    /// refine: T3 is open to all, T4+ needs CRAFT_REFINE_<RESOURCE>_T<n>. None when unknown.
+    pub fn refine_max(&self, resource: &str, unlocked: &[i64]) -> Option<u8> {
+        if unlocked.is_empty() || self.destiny.is_empty() {
+            return None;
+        }
+        let names: Vec<&str> = unlocked.iter().filter_map(|i| self.destiny.get(*i as usize)).map(String::as_str).collect();
+        Some((4..=8).filter(|t| names.contains(&format!("CRAFT_REFINE_{resource}_T{t}").as_str())).max().unwrap_or(3))
     }
 
     /// Open-world zones within `max_hops` map changes of `from`, with their distance.

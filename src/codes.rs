@@ -35,6 +35,10 @@ pub const EV_HARVEST_FINISHED: i64 = 61;
 /// (AFM source; not yet seen in our own captures, 2026-11-28).
 pub const EV_FOCUS_UPDATE: i64 = 10;
 pub const FOCUS_LEFT: u8 = 3;
+/// FullAchievementInfo (Destiny Board), on every map change: 2 = unlocked node indexes
+/// (data/destiny.txt names them), 3 = their levels (bytes).
+pub const EV_DESTINY: i64 = 150;
+pub const DESTINY_UNLOCKED: u8 = 2;
 pub const EV_UPDATE_MONEY: i64 = 81;
 pub const EV_UPDATE_FAME: i64 = 82;
 /// UpdateFame param present only on kill fame (2026-11-27 PvE capture: 2 own kills, each

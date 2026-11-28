@@ -43,6 +43,9 @@ pub struct Session {
     /// Focus left and when the game said so (CraftingFocusUpdate, only when focus changes).
     #[serde(default)]
     pub focus: Option<(f64, f64)>,
+    /// Unlocked Destiny Board nodes (indexes into GameData.destiny), from the last map change.
+    #[serde(default)]
+    pub destiny: Vec<i64>,
     /// Every own harvest with where it happened.
     #[serde(default)]
     pub harvests: Vec<Harvest>,
@@ -315,6 +318,15 @@ impl Session {
                     }
                 }
                 true
+            }
+            (Kind::Event, Some(EV_DESTINY)) => {
+                // sent only to its owner; the actor id is not checked (it differs from the object id)
+                let v = ints(m.params.get(&DESTINY_UNLOCKED));
+                let changed = !v.is_empty() && v != self.destiny;
+                if changed {
+                    self.destiny = v;
+                }
+                changed
             }
             (Kind::Event, Some(EV_FOCUS_UPDATE)) => {
                 let left = match m.params.get(&FOCUS_LEFT) {
@@ -1099,6 +1111,7 @@ impl Session {
             bank_value: None,
             bank_kg: 0.0,
             focus: None,
+            refine_max: None,
             bag_source: if self.inventory.known() { "inventory" } else { "session" }.into(),
             inventory: self.inventory.known().then(|| self.inventory.contents().iter().map(item).collect()),
             map: self.zone.as_ref().and_then(|z| {
@@ -1641,6 +1654,9 @@ pub struct View {
     pub bank_kg: f64,
     /// Set by the agent: the newest (focus left, epoch seconds) the game sent, any session.
     pub focus: Option<(f64, f64)>,
+    /// Set by the agent: highest tier of the profile's resource you can refine (Destiny Board),
+    /// None until the game sent the board (one map change).
+    pub refine_max: Option<u8>,
 }
 
 #[derive(Debug, Serialize)]

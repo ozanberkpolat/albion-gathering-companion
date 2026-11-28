@@ -169,6 +169,8 @@ struct GameView: Decodable {
     let bank_kg: Double?
     /// [focus left, epoch seconds]: the newest the game sent (only when focus changes).
     let focus: [Double]?
+    /// Highest tier of your resource the Destiny Board lets you refine (nil until a map change).
+    let refine_max: Int?
 }
 
 /// Runs the bundled albion-agent as a child process and publishes its latest view.
