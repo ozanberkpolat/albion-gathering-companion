@@ -21,6 +21,10 @@ pub struct Session {
     pub player: Option<String>,
     #[serde(skip)]
     own_id: Option<i64>,
+    /// Harvests seen before the own id is known (the first swing's HarvestFinished comes before
+    /// the fame update that tells who we are): counted once the id is adopted, if they are ours.
+    #[serde(skip)]
+    pending_harvests: Vec<(f64, Message)>,
     pub zone: Option<String>,
     /// Zones in visit order (consecutive repeats collapsed).
     pub zones: Vec<String>,
@@ -260,9 +264,17 @@ impl Session {
         if self.apply_nodes(m) {
             return true;
         }
+        if self.own_id.is_none() && m.kind == Kind::Event && m.code == Some(EV_HARVEST_FINISHED) {
+            if self.pending_harvests.len() < 20 {
+                self.pending_harvests.push((ts, m.clone()));
+            }
+            return false;
+        }
         match (m.kind, m.code) {
             (Kind::Response, Some(OP_JOIN)) => {
                 self.own_id = m.int(0);
+                // a new map: harvests from before it are not ours to count
+                self.pending_harvests.clear();
                 if let Some(name) = m.str(2) {
                     self.player = Some(name.to_string());
                 }
@@ -473,6 +485,11 @@ impl Session {
     fn adopt(&mut self, m: &Message) {
         if self.own_id.is_none() {
             self.own_id = m.int(0);
+            for (ts, h) in std::mem::take(&mut self.pending_harvests) {
+                if self.is_me(&h) {
+                    self.apply_session(ts, &h);
+                }
+            }
         }
     }
 

@@ -394,3 +394,17 @@ fn destiny_board_says_refine_up_to_t3() {
     assert_eq!(data.refine_max("FIBER", &s.destiny, &lv), Some(4));
     assert_eq!(data.refine_max("FIBER", &[], &[]), None);
 }
+
+/// The first swing's HarvestFinished comes before the fame update that tells who we are.
+#[test]
+#[ignore = "needs a game capture in tests/fixtures/ (not shipped: it holds other players' names)"]
+fn first_harvest_counts_once_the_player_is_known() {
+    use albioncore::photon::{Kind, Message, Value};
+    use std::collections::HashMap;
+    let mut s = albioncore::Session::default();
+    let harvest = |actor: i64| Message { kind: Kind::Event, code: Some(61), params: HashMap::from([(0, Value::Int(actor)), (4, Value::Int(1055)), (5, Value::Int(3))]) };
+    s.apply(1.0, &harvest(7));
+    s.apply(1.5, &harvest(9)); // someone else
+    s.apply(2.0, &Message { kind: Kind::Event, code: Some(82), params: HashMap::from([(0, Value::Int(7)), (2, Value::Int(100_000))]) });
+    assert_eq!(s.gathered.get(&1055), Some(&3));
+}

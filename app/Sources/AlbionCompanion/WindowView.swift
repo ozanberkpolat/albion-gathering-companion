@@ -132,7 +132,7 @@ struct WindowView: View {
             // the map fills the window, so no scroll view around it
             VStack(alignment: .leading, spacing: 20) {
                 if let problem = agent.problem { notice(problem) }
-                if !v.tracking { notice("Your character is not known yet: change map once.") }
+                if !v.tracking { notice("Your character is not known yet: change map, or gather or loot once.") }
                 WorldMapPane(view: v)
             }
             .padding(.horizontal, 28).padding(.vertical, 22)
@@ -142,7 +142,7 @@ struct WindowView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     if let problem = agent.problem { notice(problem) }
                     if let v = agent.view {
-                        if !v.tracking { notice("Your character is not known yet: change map once.") }
+                        if !v.tracking { notice("Your character is not known yet: change map, or gather or loot once.") }
                         if let w = v.warning { notice(w) }
                         switch section {
                         case .today:
