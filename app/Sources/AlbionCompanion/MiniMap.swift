@@ -21,6 +21,9 @@ struct MiniMap: View {
     @State private var wheel = WheelZoom()
     @State private var pinch: CGFloat = 1
     @State private var pinchBase: CGFloat?
+    /// Where you stand, kept in state: the scroll-wheel closure is made once on appear and would
+    /// otherwise zoom about where you stood then.
+    @State private var meNow: [Double]?
     @State private var offset: CGSize = .zero
     @State private var drag: CGSize = .zero
     @State private var canvasSize: CGSize = .zero
@@ -93,7 +96,10 @@ struct MiniMap: View {
                     wheel.start { dy in zoomTo(zoom * exp(dy * 0.08)) }
                 }
                 .onDisappear { wheel.stop() }
-                .onAppear { marks = CellMarks.of(zone) }
+                .onAppear { marks = CellMarks.of(zone); meNow = map.me }
+                // the wheel closure holds this view's copy: remake it when the map (zone, you) changes
+                .onChange(of: map.me) { _, m in meNow = m; wheel.start { dy in zoomTo(zoom * exp(dy * 0.08)) } }
+                .onChange(of: map.bounds) { _, _ in wheel.start { dy in zoomTo(zoom * exp(dy * 0.08)) } }
                 .onChange(of: zone) { _, z in marks = CellMarks.of(z) }
                 .overlay(alignment: .topTrailing) { zoomButtons }
                 .accessibilityLabel("Mini map: \(shown.count) of your harvests in this zone")
@@ -153,7 +159,7 @@ struct MiniMap: View {
     private func zoomTo(_ z: CGFloat) {
         let new = min(max(z, 1), 8), old = zoom
         if new == 1 { reset(); return }
-        if let me = map.me, me.count == 2, canvasSize.width > 0 {
+        if let me = meNow, me.count == 2, canvasSize.width > 0 {
             let side = min(canvasSize.width, canvasSize.height)
             let f = fraction(me[0], me[1])
             let px = (canvasSize.width - side) / 2 + f.x * side, py = (canvasSize.height - side) / 2 + f.y * side

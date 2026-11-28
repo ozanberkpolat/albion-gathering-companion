@@ -83,6 +83,8 @@ struct WorldMapPane: View {
     @State private var pinch: CGFloat = 1
     @State private var pinchBase: CGFloat?
     @State private var mapSize: CGSize = .zero
+    /// Your zone, kept in state for the scroll-wheel closure (made once on appear).
+    @State private var fromNow = ""
     @State private var offset: CGSize = .zero
     @State private var drag: CGSize = .zero
     @State private var wheel = WheelZoom()
@@ -128,7 +130,8 @@ struct WorldMapPane: View {
                         if pinchBase == nil { pinchBase = scale }
                         zoomTo((pinchBase ?? 1) * v.magnification)
                     }.onEnded { _ in pinchBase = nil })
-                    .onAppear { mapSize = geo.size }
+                    .onAppear { mapSize = geo.size; fromNow = from }
+                    .onChange(of: from) { _, f in fromNow = f; wheel.start { dy in zoomTo(zoom * exp(dy * 0.08)) } }
                     .onChange(of: geo.size) { _, s in mapSize = s }
                     .simultaneousGesture(DragGesture(minimumDistance: 4).onChanged { drag = $0.translation }.onEnded { _ in
                         offset = CGSize(width: offset.width + drag.width, height: offset.height + drag.height); drag = .zero
@@ -161,7 +164,7 @@ struct WorldMapPane: View {
     private func zoomTo(_ z: CGFloat) {
         let new = min(max(z, 1), 12), old = zoom
         if new == 1 { scale = 1; offset = .zero; return }
-        if let p = map.zones[from]?.pos, mapSize.width > 0 {
+        if let p = map.zones[fromNow.isEmpty ? from : fromNow]?.pos, mapSize.width > 0 {
             let b = map.bounds
             let fit = min(mapSize.width / b.width, mapSize.height / b.height) * 0.94
             offset.width += (p.x - b.midX) * fit * (old - new)
