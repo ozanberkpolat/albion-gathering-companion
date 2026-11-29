@@ -22,8 +22,9 @@ struct MarketPane: View {
                                "T6_FIBER", "T4_CLOTH", "T5_CLOTH", "T2_BEAN", "T2_FARM_BEAN_SEED", "T4_FARM_TURNIP_SEED"].joined(separator: ",")
 
     private var watch: [String] { watchRaw.split(separator: ",").map(String.init) }
+    static let allCities = ["Thetford", "Lymhurst", "Martlock", "Fort Sterling", "Bridgewatch", "Caerleon"]
     private var cities: [String] {
-        let all = ["Thetford", "Lymhurst", "Martlock", "Fort Sterling", "Bridgewatch", "Caerleon"]
+        let all = Self.allCities
         let home = Profile.current.home
         return all.contains(home) ? [home] + all.filter { $0 != home } : all
     }

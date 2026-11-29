@@ -89,7 +89,10 @@ enum Island {
         if wateredToday > 0 {
             // measure: the focus spent on the island today, per plant
             let per = Int((wateredToday / Double(plants)).rounded())
-            if per > 20 && per < 2000 { UserDefaults.standard.set(per, forKey: "waterFocus") }
+            // a day with another crop watered too (turnips, 2026-11-29) reads far off: skip it;
+            // spec lowers the cost slowly, so a real change stays inside the band
+            let was = Double(focusPerPlant)
+            if per > 20 && per < 2000 && abs(Double(per) - was) / was < 0.4 { UserDefaults.standard.set(per, forKey: "waterFocus") }
         }
         let focus = plants * focusPerPlant
         let silver = Int(Double(plants) * (c.per_plant_watered - c.per_plant))
