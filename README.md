@@ -49,6 +49,7 @@ and **live market prices**, in a window next to the game.
 | **Is premium worth it?** | Premium's silver cost at today's gold price against what it brought you in the last 30 days. |
 | **Labourer journals** | The most profitable journal tier for your resource, and what your gathering fame would have filled. |
 | **Haul trips** | Kilograms in the bank and how many trips they take at your carry weight. |
+| **Market** | A watchlist of prices in every royal city: sell, instant buy order, units per day. Prices you see in the game's market window show live; the rest come from the Albion Data Project with their age. |
 | **Routes** | On haul days, the walk from home to your resource's bonus city: safe (all blue) and, when shorter, fast (through yellow). Trade routes show both too. |
 
 | Your own map | Your bag, priced |

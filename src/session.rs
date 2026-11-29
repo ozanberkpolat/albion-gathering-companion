@@ -659,7 +659,7 @@ impl Session {
     }
 
     /// Royal city the player stands in (its market counts too).
-    fn city(&self, data: &GameData) -> Option<String> {
+    pub fn city(&self, data: &GameData) -> Option<String> {
         let name = data.zone_name(self.zone.as_ref()?);
         let name = name.trim_end_matches(" Market");
         crate::prices::CITIES.contains(&name).then(|| name.to_string())
@@ -1163,6 +1163,7 @@ impl Session {
             }),
             premium_info: None,
             journals: Vec::new(),
+            market: Vec::new(),
             today: None,
             walk: None,
             periods: None,
@@ -1714,6 +1715,8 @@ pub struct View {
     pub premium_info: Option<crate::premium::PremiumInfo>,
     /// Set by the agent (it knows the profile's resource): labourer journals per tier.
     pub journals: Vec<crate::journal::Journal>,
+    /// Set by the agent: what the game's market window showed, newest first.
+    pub market: Vec<crate::market::LiveQuote>,
     /// Set by the agent (it knows the local day).
     pub today: Option<Today>,
     /// Set by the agent: the Thetford <-> Lymhurst blue walk and where you are on it.

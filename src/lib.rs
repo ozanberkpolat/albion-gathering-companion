@@ -7,6 +7,7 @@ pub mod codes;
 pub mod farm;
 pub mod gamedata;
 pub mod journal;
+pub mod market;
 pub mod pcap;
 pub mod photon;
 pub mod premium;

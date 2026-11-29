@@ -161,6 +161,7 @@ fn main() {
     let mut dirty = true;
     let mut last_emit = Instant::now() - Duration::from_secs(10);
     let mut prices: Option<Prices> = None;
+    let mut live = albioncore::market::Live::default();
     let mut station_price: u64 = 0;
     let mut premium_gold: u64 = albioncore::premium::DEFAULT_GOLD_COST;
     let mut focus_tier: u8 = 0;
@@ -210,6 +211,12 @@ fn main() {
                             let zone_before = session.zone.clone();
                             for m in dec.feed(d.server, d.payload) {
                                 dirty |= session.apply(d.ts, &m);
+                                if live.apply(&m, session.city(&data).as_deref(), d.ts as i64) {
+                                    if let Some(p) = prices.as_mut() {
+                                        live.overlay(p);
+                                    }
+                                    dirty = true;
+                                }
                             }
                             if session.zone != zone_before {
                                 let kind = session.zone.as_deref().and_then(instance_kind);
@@ -322,7 +329,8 @@ fn main() {
             }
             Ok(Input::Prices(r)) => {
                 match r {
-                    Ok(p) => {
+                    Ok(mut p) => {
+                        live.overlay(&mut p);
                         prices = Some(p);
                         price_error = None;
                     }
@@ -331,7 +339,7 @@ fn main() {
                 dirty = true;
             }
             Ok(Input::Done) => {
-                emit(&session, &past, &data, &capture, prices.as_ref(), &price_error, station_price, (premium_gold, focus_tier), &profile, &state_dir, (record.as_mut().map(|r| { let _ = r.1.flush(); r.0.clone() }), armed.is_some()));
+                emit(&session, &past, &data, &capture, prices.as_ref(), &price_error, station_price, (premium_gold, focus_tier), &profile, &state_dir, (record.as_mut().map(|r| { let _ = r.1.flush(); r.0.clone() }), armed.is_some()), &live);
                 return;
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
@@ -353,7 +361,7 @@ fn main() {
         // ponytail: throttled to 2/s, plus a 5 s heartbeat so the duration keeps moving.
         let since = last_emit.elapsed();
         if (dirty && since > Duration::from_millis(500)) || since > Duration::from_secs(5) {
-            emit(&session, &past, &data, &capture, prices.as_ref(), &price_error, station_price, (premium_gold, focus_tier), &profile, &state_dir, (record.as_mut().map(|r| { let _ = r.1.flush(); r.0.clone() }), armed.is_some()));
+            emit(&session, &past, &data, &capture, prices.as_ref(), &price_error, station_price, (premium_gold, focus_tier), &profile, &state_dir, (record.as_mut().map(|r| { let _ = r.1.flush(); r.0.clone() }), armed.is_some()), &live);
             dirty = false;
             last_emit = Instant::now();
         }
@@ -390,7 +398,7 @@ fn instance_kind(zone: &str) -> Option<&'static str> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn emit(s: &Session, past: &[Session], data: &GameData, capture: &str, prices: Option<&Prices>, price_error: &Option<String>, station_price: u64, (premium_gold, focus_tier): (u64, u8), profile: &albioncore::profile::Profile, state_dir: &Option<PathBuf>, (recording, armed): (Option<PathBuf>, bool)) {
+fn emit(s: &Session, past: &[Session], data: &GameData, capture: &str, prices: Option<&Prices>, price_error: &Option<String>, station_price: u64, (premium_gold, focus_tier): (u64, u8), profile: &albioncore::profile::Profile, state_dir: &Option<PathBuf>, (recording, armed): (Option<PathBuf>, bool), live: &albioncore::market::Live) {
     // the player's premium setting wins over what the game reported (a copy: never saved)
     let forced;
     let s = match profile.premium {
@@ -474,6 +482,7 @@ fn emit(s: &Session, past: &[Session], data: &GameData, capture: &str, prices: O
         today: albioncore::session::period(&all, data, prices, day),
         week: albioncore::session::period(&all, data, prices, week),
     });
+    view.market = live.list();
     view.recording = recording.map(|p| p.display().to_string());
     view.record_armed = armed;
     let line = serde_json::to_string(&view).expect("view serializes");
