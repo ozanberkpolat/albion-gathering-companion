@@ -62,6 +62,7 @@ final class Automation {
         // on the island: (re)arm the harvest reminder for 22 h after the last time you were there
         if Island.plants > 0, v.zone?.id.hasPrefix("@ISLAND@") == true, Date().timeIntervalSince(lastIslandSchedule) > 300 {
             lastIslandSchedule = Date()
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "islandLastSeen")
             postNotification("Your crops are ready", "Harvest, plant and water on your island.", section: .plan, id: "crops", after: 22 * 3600)
         }
     }

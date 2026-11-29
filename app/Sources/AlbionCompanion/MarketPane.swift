@@ -149,15 +149,7 @@ struct MarketPane: View {
         .help("Gold: cheapest to buy. Green: best place to sell now (highest buy order). Green dot: seen in your market window.")
     }
 
-    /// Public cell with the live quote laid over it, side by side, where the live one is newer.
-    private func merged(_ id: String, _ city: String) -> Cell {
-        var c = book[Key(item: id, city: city)] ?? Cell()
-        guard let l = view.market?.first(where: { $0.item == id && $0.city == city }) else { return c }
-        let at = Date(timeIntervalSince1970: TimeInterval(l.seen))
-        if let s = l.sell, (c.sellAt ?? .distantPast) <= at { c.sell = s; c.sellAt = at; c.live = true }
-        if let b = l.buy, (c.buyAt ?? .distantPast) <= at { c.buy = b; c.buyAt = at; c.live = true }
-        return c
-    }
+    private func merged(_ id: String, _ city: String) -> Cell { PublicPrices.merged(book, view, id, city) }
 
     private func newest(_ c: Cell) -> Date? { [c.sellAt, c.buyAt].compactMap { $0 }.max() }
 
@@ -173,35 +165,55 @@ struct MarketPane: View {
     // MARK: public data (Albion Data Project)
 
     private func refresh() async {
-        let ids = watch
-        guard !ids.isEmpty else { return }
-        let host = "https://\(server).albion-online-data.com/api/v2/stats"
-        let list = ids.joined(separator: ",").addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
-        let locs = cities.joined(separator: ",").addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
         do {
-            let (d, _) = try await URLSession.shared.data(from: URL(string: "\(host)/prices/\(list).json?locations=\(locs)&qualities=1")!)
-            struct P: Decodable { let item_id: String; let city: String; let sell_price_min: Int; let sell_price_min_date: String; let buy_price_max: Int; let buy_price_max_date: String }
-            var b: [Key: Cell] = [:]
-            for p in try JSONDecoder().decode([P].self, from: d) {
-                b[Key(item: p.item_id, city: p.city)] = Cell(sell: p.sell_price_min > 0 ? p.sell_price_min : nil, sellAt: p.sell_price_min > 0 ? Self.date(p.sell_price_min_date) : nil,
-                                                             buy: p.buy_price_max > 0 ? p.buy_price_max : nil, buyAt: p.buy_price_max > 0 ? Self.date(p.buy_price_max_date) : nil)
-            }
-            book = b
+            (book, volume) = try await PublicPrices.fetch(watch, cities: cities, server: server)
             fetched = Date()
             error = nil
-            // units sold per day: the last full day of the daily history
-            if let (h, _) = try? await URLSession.shared.data(from: URL(string: "\(host)/history/\(list).json?locations=\(locs)&qualities=1&time-scale=24")!) {
-                struct H: Decodable { struct Pt: Decodable { let item_count: Int }; let location: String; let item_id: String; let data: [Pt] }
-                if let hs = try? JSONDecoder().decode([H].self, from: h) {
-                    volume = Dictionary(hs.map { (Key(item: $0.item_id, city: $0.location), $0.data.dropLast().last?.item_count ?? 0) }, uniquingKeysWith: max)
-                }
-            }
         } catch {
             self.error = "Public prices could not be fetched: \(error.localizedDescription)"
         }
     }
+}
 
-    private static func date(_ s: String) -> Date? {
+/// Albion Data Project prices (what other players' clients uploaded) for a few items, and the
+/// units sold per day (last full day). Shared by the Market page and others.
+enum PublicPrices {
+    typealias Key = MarketPane.Key
+    typealias Cell = MarketPane.Cell
+
+    static func fetch(_ ids: [String], cities: [String], server: String) async throws -> ([Key: Cell], [Key: Int]) {
+        guard !ids.isEmpty else { return ([:], [:]) }
+        let host = "https://\(server).albion-online-data.com/api/v2/stats"
+        let list = ids.joined(separator: ",").addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+        let locs = cities.joined(separator: ",").addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        let (d, _) = try await URLSession.shared.data(from: URL(string: "\(host)/prices/\(list).json?locations=\(locs)&qualities=1")!)
+        struct P: Decodable { let item_id: String; let city: String; let sell_price_min: Int; let sell_price_min_date: String; let buy_price_max: Int; let buy_price_max_date: String }
+        var book: [Key: Cell] = [:]
+        for p in try JSONDecoder().decode([P].self, from: d) {
+            book[Key(item: p.item_id, city: p.city)] = Cell(sell: p.sell_price_min > 0 ? p.sell_price_min : nil, sellAt: p.sell_price_min > 0 ? date(p.sell_price_min_date) : nil,
+                                                            buy: p.buy_price_max > 0 ? p.buy_price_max : nil, buyAt: p.buy_price_max > 0 ? date(p.buy_price_max_date) : nil)
+        }
+        var volume: [Key: Int] = [:]
+        if let (h, _) = try? await URLSession.shared.data(from: URL(string: "\(host)/history/\(list).json?locations=\(locs)&qualities=1&time-scale=24")!) {
+            struct H: Decodable { struct Pt: Decodable { let item_count: Int }; let location: String; let item_id: String; let data: [Pt] }
+            if let hs = try? JSONDecoder().decode([H].self, from: h) {
+                volume = Dictionary(hs.map { (Key(item: $0.item_id, city: $0.location), $0.data.dropLast().last?.item_count ?? 0) }, uniquingKeysWith: max)
+            }
+        }
+        return (book, volume)
+    }
+
+    /// The public cell with the live quote (the game's market window) laid over it where newer.
+    static func merged(_ book: [Key: Cell], _ v: GameView, _ id: String, _ city: String) -> Cell {
+        var c = book[Key(item: id, city: city)] ?? Cell()
+        guard let l = v.market?.first(where: { $0.item == id && $0.city == city }) else { return c }
+        let at = Date(timeIntervalSince1970: TimeInterval(l.seen))
+        if let s = l.sell, (c.sellAt ?? .distantPast) <= at { c.sell = s; c.sellAt = at; c.live = true }
+        if let b = l.buy, (c.buyAt ?? .distantPast) <= at { c.buy = b; c.buyAt = at; c.live = true }
+        return c
+    }
+
+    static func date(_ s: String) -> Date? {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withFullDate, .withTime, .withColonSeparatorInTime, .withDashSeparatorInDate]
         f.timeZone = TimeZone(identifier: "UTC")
