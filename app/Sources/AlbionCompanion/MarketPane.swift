@@ -182,7 +182,7 @@ enum PublicPrices {
     typealias Key = MarketPane.Key
     typealias Cell = MarketPane.Cell
 
-    static func fetch(_ ids: [String], cities: [String], server: String) async throws -> ([Key: Cell], [Key: Int]) {
+    static func fetch(_ ids: [String], cities: [String], server: String, history: Bool = true) async throws -> ([Key: Cell], [Key: Int]) {
         guard !ids.isEmpty else { return ([:], [:]) }
         let host = "https://\(server).albion-online-data.com/api/v2/stats"
         let list = ids.joined(separator: ",").addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
@@ -195,7 +195,7 @@ enum PublicPrices {
                                                             buy: p.buy_price_max > 0 ? p.buy_price_max : nil, buyAt: p.buy_price_max > 0 ? date(p.buy_price_max_date) : nil)
         }
         var volume: [Key: Int] = [:]
-        if let (h, _) = try? await URLSession.shared.data(from: URL(string: "\(host)/history/\(list).json?locations=\(locs)&qualities=1&time-scale=24")!) {
+        if history, let (h, _) = try? await URLSession.shared.data(from: URL(string: "\(host)/history/\(list).json?locations=\(locs)&qualities=1&time-scale=24")!) {
             struct H: Decodable { struct Pt: Decodable { let item_count: Int }; let location: String; let item_id: String; let data: [Pt] }
             if let hs = try? JSONDecoder().decode([H].self, from: h) {
                 volume = Dictionary(hs.map { (Key(item: $0.item_id, city: $0.location), $0.data.dropLast().last?.item_count ?? 0) }, uniquingKeysWith: max)

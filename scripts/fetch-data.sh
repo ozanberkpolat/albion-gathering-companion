@@ -15,4 +15,5 @@ python3 -I ../tools/build_zones.py .
 python3 -I ../tools/build_recipes.py .
 python3 -I ../tools/build_destiny.py .
 python3 -I ../tools/build_seeds.py .
+python3 -I ../tools/build_convert.py .
 git -C .. diff --stat -- data 2>/dev/null || true

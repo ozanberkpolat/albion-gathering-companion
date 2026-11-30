@@ -1,0 +1,437 @@
+import SwiftUI
+
+/// Trade page (owner, 2026-11-30, the useful half of Albion Analyser, built in):
+/// - Flipper: buy at the cheapest sell order in one market, sell in another, after tax.
+/// - Farming advisor: per raw resource, sell raw or refine (with or without focus).
+/// Prices: Albion Data Project (public uploads, with their age) with the live market window laid
+/// over them. Nothing is bought or sold for you; it is a list to read.
+struct TradePane: View {
+    let view: GameView
+    @AppStorage("profileServer") private var server = "europe"
+    @AppStorage("profileResource") private var profileResource = "FIBER"
+    @AppStorage("tradeKind") private var kind = ""
+    @AppStorage("profileRisk") private var risk = "yellow"
+    @AppStorage("marketWatch") private var watchRaw = MarketPane.defaultWatch
+    @AppStorage("stationPrice") private var stationPrice = 0
+    @AppStorage("tradeTab") private var tab = "flip"
+    @AppStorage("tradeMaxAge") private var maxAge = 3
+    @AppStorage("tradeInstant") private var instant = true
+    @AppStorage("tradeSort") private var sort = "profit"
+    @AppStorage("tradeConvertCity") private var convertCity = ""
+    @State private var red: Bool?
+    @State private var book: [MarketPane.Key: MarketPane.Cell] = [:]
+    @State private var volume: [MarketPane.Key: Int] = [:]
+    @State private var fetched: Date?
+    @State private var error: String?
+    @State private var loading = false
+
+    static let locations = MarketPane.allCities + [Trade.blackMarket]
+    private var tax: Double { view.premium == false ? 0.08 : 0.04 }
+    /// The farming advisor's resource: the profile's until picked here (never writes the profile).
+    private var resource: String { kind.isEmpty ? profileResource : kind }
+    /// Salvage & combine: one market, the home city until picked.
+    private var where_: String { convertCity.isEmpty ? Profile.current.home : convertCity }
+    private var includeRed: Bool { red ?? (risk == "red") }
+    private var watch: [String] { watchRaw.split(separator: ",").map(String.init) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                SectionTitle(text: "Trade")
+                Picker("", selection: $tab) {
+                    Text("Flipper").tag("flip")
+                    Text("Farming advisor").tag("farm")
+                    Text("Salvage & combine").tag("convert")
+                }
+                .pickerStyle(.segmented).frame(width: 420)
+                Spacer()
+                if loading { ProgressView().controlSize(.small) }
+                if let fetched { Text("Public data fetched \(fetched.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(Theme.A.muted) }
+                Button("Refresh") { Task { await refresh() } }.disabled(loading)
+            }
+            if let error { Text(error).font(.caption).foregroundStyle(Theme.A.bad) }
+            switch tab {
+            case "farm": farming
+            case "convert": converting
+            default: flipper
+            }
+        }
+        .task(id: server + watchRaw + tab + where_) {
+            while !Task.isCancelled {
+                await refresh()
+                try? await Task.sleep(for: .seconds(300))
+            }
+        }
+    }
+
+    private func cell(_ id: String, _ city: String) -> MarketPane.Cell { PublicPrices.merged(book, view, id, city) }
+
+    // MARK: flipper
+
+    private var flips: [Trade.Flip] {
+        let ids = Array(Set(Trade.goods.map(\.id) + watch))
+        let all = ids.flatMap { id in
+            Trade.flips(id, kg: Trade.kg[id], cells: Dictionary(uniqueKeysWithValues: Self.locations.map { ($0, cell(id, $0)) }),
+                        tax: tax, instant: instant, maxAge: TimeInterval(maxAge * 3600), now: Date())
+        }
+        .filter { includeRed || !$0.red }
+        switch sort {
+        case "roi": return all.sorted { $0.roi > $1.roi }
+        case "kg": return all.sorted { ($0.perKg ?? 0) > ($1.perKg ?? 0) }
+        default: return all.sorted { $0.net > $1.net }
+        }
+    }
+
+    private var flipper: some View {
+        let list = Array(flips.prefix(60))
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 16) {
+                Picker("Sell by", selection: $instant) {
+                    Text("Buy order (instant)").tag(true)
+                    Text("Sell order (wait)").tag(false)
+                }
+                .frame(width: 260)
+                Picker("Prices newer than", selection: $maxAge) {
+                    ForEach([1, 3, 6, 24], id: \.self) { Text("\($0) h").tag($0) }
+                }
+                .frame(width: 200)
+                Picker("Sort", selection: $sort) {
+                    Text("Profit per unit").tag("profit")
+                    Text("Return %").tag("roi")
+                    Text("Silver per 100 kg").tag("kg")
+                }
+                .frame(width: 220)
+                Toggle("Caerleon and Black Market (red zones)", isOn: Binding(get: { includeRed }, set: { red = $0 }))
+            }
+            .font(.caption)
+            if list.isEmpty {
+                Text(book.isEmpty ? "Waiting for prices." : "No flip above zero with prices this fresh. Allow older prices or the red-zone markets.")
+                    .foregroundStyle(Theme.A.muted).card()
+            } else {
+                ScrollView(.horizontal) {
+                    Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
+                        GridRow {
+                            ForEach(["Item", "Buy in", "Sell in", "Profit / unit", "Return", "Per 100 kg", "Sold / day"], id: \.self) {
+                                Text($0).font(.caption.weight(.semibold)).foregroundStyle(Theme.A.muted)
+                            }
+                        }
+                        Divider()
+                        ForEach(list) { f in
+                            GridRow {
+                                HStack(spacing: 6) {
+                                    TierBadge(tier: Int(f.item.dropFirst().prefix(1)), enchant: enchantOf(f.item))
+                                    Text(ItemCatalog.shared.name(f.item)).foregroundStyle(Theme.A.ink)
+                                }
+                                .frame(minWidth: 200, alignment: .leading)
+                                side(f.from, f.buy, f.buyAt)
+                                side(f.to, f.sell, f.sellAt, red: f.red)
+                                Text("+" + formatted(f.net)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.A.good)
+                                Text("\(Int(f.roi * 100))%").monospacedDigit().foregroundStyle(Theme.A.ink)
+                                Text(f.perKg.map { compact(Int($0 * 100)) } ?? "–").monospacedDigit().foregroundStyle(Theme.A.muted)
+                                Text(volume[MarketPane.Key(item: f.item, city: f.to)].map { compact($0) } ?? "–").monospacedDigit().foregroundStyle(Theme.A.muted)
+                            }
+                            Divider()
+                        }
+                    }
+                    .padding(14)
+                }
+                .background(Theme.A.card, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.A.edge))
+            }
+            Text("Items: every raw and refined resource plus your Market watchlist (add gear there to check it against the Black Market). Profit is per unit after \(Int(tax * 100))% tax\(instant ? "" : " and the 2.5% listing fee"). The public data has no order sizes: the cheapest order may be one unit. Check in game before you carry. Sold / day is the selling market's last full day. Flips over 300% return are left out: nearly always a stale or one-unit order.")
+                .font(.caption).foregroundStyle(Theme.A.muted)
+        }
+    }
+
+    private func side(_ city: String, _ price: Int, _ at: Date, red: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(city).foregroundStyle(red ? Theme.A.bad : Theme.A.ink)
+            Text("\(formatted(price)) · \(Trade.age(at))").font(.caption).monospacedDigit().foregroundStyle(Theme.A.muted)
+        }
+    }
+
+    // MARK: salvage & combine
+
+    private var converting: some View {
+        let rows = Trade.conversions.compactMap { Trade.convert($0, cell: { cell($0, where_) }, tax: tax, maxAge: TimeInterval(maxAge * 3600), now: Date()) }
+            .sorted { $0.best > $1.best }
+        let list = Array(rows.prefix(60))
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 16) {
+                Picker("Market", selection: Binding(get: { where_ }, set: { convertCity = $0 })) {
+                    ForEach(MarketPane.allCities, id: \.self) { Text($0).tag($0) }
+                }
+                .frame(width: 220)
+                Picker("Prices newer than", selection: $maxAge) {
+                    ForEach([1, 3, 6, 24], id: \.self) { Text("\($0) h").tag($0) }
+                }
+                .frame(width: 200)
+            }
+            .font(.caption)
+            if list.isEmpty {
+                Text(book.isEmpty ? "Waiting for prices." : "Nothing pays in \(where_) with prices this fresh.").foregroundStyle(Theme.A.muted).card()
+            } else {
+                ScrollView(.horizontal) {
+                    Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
+                        GridRow {
+                            ForEach(["Buy", "Get", "By buy order", "Buy now"], id: \.self) {
+                                Text($0).font(.caption.weight(.semibold)).foregroundStyle(Theme.A.muted)
+                            }
+                        }
+                        Divider()
+                        ForEach(list, id: \.c.input) { x in
+                            GridRow {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    itemName(x.c.input, count: x.c.inCount)
+                                    Text(x.c.kind == "salvage" ? "salvage at the repair station" : "combine at the map table").font(.caption).foregroundStyle(Theme.A.muted)
+                                }
+                                .frame(minWidth: 240, alignment: .leading)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    itemName(x.c.output, count: x.c.outCount)
+                                    Text("worth \(formatted(x.value)) \(x.sellNow ? "sold now" : "by sell order")").font(.caption).foregroundStyle(Theme.A.muted)
+                                }
+                                .frame(minWidth: 240, alignment: .leading)
+                                profit(x.byOrder, cost: x.orderCost)
+                                profit(x.now, cost: x.nowCost)
+                            }
+                            Divider()
+                        }
+                    }
+                    .padding(14)
+                }
+                .background(Theme.A.card, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.A.edge))
+            }
+            Text("All in one market. By buy order: one silver over the best buy order plus the 2.5% order fee; slower, and others outbid you. Buy now: the cheapest sell order. What you get is sold to the best buy order after \(Int(tax * 100))% tax, or by a sell order (2.5% more fee) when that pays more. Salvage gives 10 runes, souls, relics or shards per artifact, as players report: check one in game first. Maps: 5 solo make a group map, 5 group make an Avalonian map, same tier and level.")
+                .font(.caption).foregroundStyle(Theme.A.muted)
+        }
+    }
+
+    private func itemName(_ id: String, count: Int) -> some View {
+        HStack(spacing: 6) {
+            Text("\(count)×").monospacedDigit().foregroundStyle(Theme.A.muted)
+            TierBadge(tier: Int(id.dropFirst().prefix(1)), enchant: enchantOf(id))
+            Text(ItemCatalog.shared.name(id.split(separator: "@").first.map(String.init).map { $0.replacingOccurrences(of: #"_D\d$"#, with: "_1", options: .regularExpression) } ?? id))
+                .foregroundStyle(Theme.A.ink)
+        }
+    }
+
+    private func profit(_ p: Int?, cost: Int?) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(p.map { ($0 >= 0 ? "+" : "") + formatted($0) } ?? "–").font(.body.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(p.map { $0 > 0 ? Theme.A.good : Theme.A.bad } ?? Theme.A.muted)
+            Text(cost.map { "cost \(formatted($0))" } ?? "no price").font(.caption).foregroundStyle(Theme.A.muted)
+        }
+    }
+
+    // MARK: farming advisor
+
+    private var farming: some View {
+        let bonus = Trade.bonusCity[resource] ?? "Lymhurst"
+        let rows = Trade.recipes.filter { $0.raw.contains("_\(resource)") && $0.tier >= 4 }.compactMap { r in
+            Trade.advise(r, cells: { cell($0, $1) }, cities: MarketPane.allCities.filter { includeRed || $0 != "Caerleon" }, bonus: bonus, tax: tax, stationPrice: stationPrice, now: Date())
+        }
+        return VStack(alignment: .leading, spacing: 12) {
+            Picker("Resource", selection: Binding(get: { resource }, set: { kind = $0 })) {
+                ForEach(Profile.resources, id: \.0) { Text($0.1).tag($0.0) }
+            }
+            .pickerStyle(.segmented).frame(width: 420)
+            ScrollView(.horizontal) {
+                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
+                    GridRow {
+                        ForEach(["Raw", "Sell raw (best buy order)", "Refine in \(bonus)", "With focus", "Do"], id: \.self) {
+                            Text($0).font(.caption.weight(.semibold)).foregroundStyle(Theme.A.muted)
+                        }
+                    }
+                    Divider()
+                    ForEach(rows, id: \.raw) { a in
+                        GridRow {
+                            HStack(spacing: 6) {
+                                TierBadge(tier: Int(a.raw.dropFirst().prefix(1)), enchant: enchantOf(a.raw))
+                                Text(ItemCatalog.shared.name(a.raw)).foregroundStyle(Theme.A.ink)
+                            }
+                            .frame(minWidth: 180, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(a.rawPrice.map { formatted($0) } ?? "no data").font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.A.ink)
+                                Text(a.rawCity ?? "").font(.caption).foregroundStyle(Theme.A.muted)
+                            }
+                            gain(a.plain, note: a.soldIn.map { "sold in \($0)" })
+                            gain(a.focus, note: a.perFocus.map { String(format: "%.1f silver per focus", $0) })
+                            Text(a.verdict).font(.caption.weight(.semibold)).foregroundStyle(a.verdict.hasPrefix("Refine") ? Theme.A.good : Theme.A.ink)
+                        }
+                        Divider()
+                    }
+                }
+                .padding(14)
+            }
+            .background(Theme.A.card, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.A.edge))
+            Text("Per raw unit, against selling it raw to the best buy order. Refining: return rate 36.7% in \(bonus) (53.9% with focus), the lower tier bought at its cheapest sell order there, the refined goods sold instantly to the best buy order after tax\(stationPrice > 0 ? ", station fee included" : ", station fee not counted (Settings)"). Refine when it adds \(Trade.refineWorth)+ per craft; focus pays from about \(Int(Trade.focusWorth)) silver per focus (island watering pays 15-20). Focus per craft is before your spec reductions, so your real silver per focus is higher. Prices up to a day old.")
+                .font(.caption).foregroundStyle(Theme.A.muted)
+        }
+    }
+
+    private func gain(_ g: Int?, note: String?) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(g.map { ($0 >= 0 ? "+" : "") + formatted($0) } ?? "no data").font(.body.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(g.map { $0 > 0 ? Theme.A.good : Theme.A.bad } ?? Theme.A.muted)
+            if let note { Text(note).font(.caption).foregroundStyle(Theme.A.muted) }
+        }
+    }
+
+    // MARK: data
+
+    private func refresh() async {
+        loading = true
+        defer { loading = false }
+        let convert = tab == "convert"
+        let ids = convert ? Trade.convertIds : Array(Set(Trade.goods.map(\.id) + watch)).sorted()
+        let locations = convert ? [where_] : Self.locations
+        var b: [MarketPane.Key: MarketPane.Cell] = [:]
+        do {
+            // ponytail: 60 ids per request keeps the URL short; 5 requests per refresh, far under AODP's limit
+            for i in stride(from: 0, to: ids.count, by: 60) {
+                let (part, _) = try await PublicPrices.fetch(Array(ids[i..<min(i + 60, ids.count)]), cities: locations, server: server, history: false)
+                b.merge(part) { a, _ in a }
+            }
+            book = b
+            fetched = Date()
+            error = nil
+        } catch {
+            self.error = "Public prices could not be fetched: \(error.localizedDescription)"
+            return
+        }
+        guard !convert else { return }
+        // units sold per day, only for the items on top of the list
+        let top = Array(Set(flips.prefix(60).map(\.item))).sorted()
+        if !top.isEmpty, let r = try? await PublicPrices.fetch(top, cities: Self.locations, server: server) { volume = r.1 }
+    }
+}
+
+/// The math, apart from the view.
+enum Trade {
+    static let blackMarket = "Black Market"
+    static let bonusCity = ["FIBER": "Lymhurst", "HIDE": "Martlock", "WOOD": "Fort Sterling", "ORE": "Thetford", "ROCK": "Bridgewatch"]
+    static let returnPlain = 0.367, returnFocus = 0.539, listingFee = 0.025
+
+    struct Good { let id: String; let kg: Double }
+    struct Recipe { let refined: String; let value: Int; let raw: String; let rawCount: Int; let lower: String?; let lowerCount: Int; let focus: Int
+        var tier: Int { Int(raw.dropFirst().prefix(1)) ?? 0 } }
+
+    static func tsv(_ name: String) -> [[String]] {
+        let url = Bundle.main.resourceURL?.appendingPathComponent("data/\(name)")
+        let text = url.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+        return text.split(separator: "\n").filter { !$0.hasPrefix("#") }.map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
+    }
+
+    static let goods: [Good] = tsv("trade.tsv").compactMap { f in f.count >= 2 ? Double(f[1]).map { Good(id: f[0], kg: $0) } : nil }
+    static let kg: [String: Double] = Dictionary(goods.map { ($0.id, $0.kg) }, uniquingKeysWith: { a, _ in a })
+    static let recipes: [Recipe] = tsv("recipes.tsv").compactMap { f in
+        guard f.count >= 7, let v = Int(f[1]), let n = Int(f[3]), let fo = Int(f[6]) else { return nil }
+        return Recipe(refined: f[0], value: v, raw: f[2], rawCount: n, lower: f[4].isEmpty ? nil : f[4], lowerCount: Int(f[5]) ?? 0, focus: fo)
+    }
+
+    static func age(_ d: Date) -> String {
+        let m = max(0, Int(-d.timeIntervalSinceNow / 60))
+        return m < 60 ? "\(m)m" : m < 2880 ? "\(m / 60)h" : "\(m / 1440)d"
+    }
+
+    // MARK: flips
+
+    struct Flip: Identifiable {
+        let item: String, from: String, buy: Int, buyAt: Date, to: String, sell: Int, sellAt: Date, net: Int, roi: Double, perKg: Double?, red: Bool
+        var id: String { item + from + to }
+    }
+
+    /// Buy at `from`'s cheapest sell order, sell at `to`: to its best buy order (instant), or by a
+    /// sell order one silver under its cheapest (wait, listing fee). The Black Market only buys,
+    /// and only instantly. Both prices must be newer than maxAge.
+    static func flips(_ item: String, kg: Double?, cells: [String: MarketPane.Cell], tax: Double, instant: Bool, maxAge: TimeInterval, now: Date) -> [Flip] {
+        func fresh(_ d: Date?) -> Date? { d.flatMap { now.timeIntervalSince($0) <= maxAge ? $0 : nil } }
+        var out: [Flip] = []
+        for (from, c) in cells where from != blackMarket {
+            guard let buy = c.sell, let buyAt = fresh(c.sellAt) else { continue }
+            for (to, d) in cells where to != from {
+                let byOrder = instant || to == blackMarket
+                let price = byOrder ? d.buy : d.sell.map { $0 - 1 }
+                guard let sell = price, let sellAt = fresh(byOrder ? d.buyAt : d.sellAt) else { continue }
+                let net = Int(Double(sell) * (1 - tax - (byOrder ? 0 : listingFee))) - buy
+                // ponytail: over 300% is nearly always a stale or one-unit bait order
+                guard net > 0, net <= 3 * buy else { continue }
+                let red = [from, to].contains { $0 == "Caerleon" || $0 == blackMarket }
+                out.append(Flip(item: item, from: from, buy: buy, buyAt: buyAt, to: to, sell: sell, sellAt: sellAt, net: net,
+                                roi: Double(net) / Double(buy), perKg: kg.map { Double(net) / $0 }, red: red))
+            }
+        }
+        return out
+    }
+
+    // MARK: salvage & combine
+
+    struct Conversion { let kind: String; let input: String; let inCount: Int; let output: String; let outCount: Int }
+    static let conversions: [Conversion] = tsv("convert.tsv").compactMap { f in
+        guard f.count >= 5, let a = Int(f[2]), let b = Int(f[4]) else { return nil }
+        return Conversion(kind: f[0], input: f[1], inCount: a, output: f[3], outCount: b)
+    }
+    static let convertIds: [String] = Array(Set(conversions.flatMap { [$0.input, $0.output] })).sorted()
+
+    struct Converted { let c: Conversion; let value: Int; let sellNow: Bool; let orderCost: Int?; let byOrder: Int?; let nowCost: Int?; let now: Int?
+        var best: Int { max(byOrder ?? .min, now ?? .min) } }
+
+    /// One conversion in one market. nil when the output has no fresh price or neither way pays.
+    static func convert(_ c: Conversion, cell: (String) -> MarketPane.Cell, tax: Double, maxAge: TimeInterval, now: Date) -> Converted? {
+        func fresh(_ p: Int?, _ at: Date?) -> Int? { p.flatMap { p in at.flatMap { now.timeIntervalSince($0) <= maxAge ? p : nil } } }
+        let i = cell(c.input), o = cell(c.output)
+        let instant = fresh(o.buy, o.buyAt).map { Double($0) * (1 - tax) }
+        let listed = fresh(o.sell, o.sellAt).map { Double($0 - 1) * (1 - tax - listingFee) }
+        guard let each = [instant, listed].compactMap({ $0 }).max() else { return nil }
+        let value = Int(each * Double(c.outCount))
+        let orderCost = fresh(i.buy, i.buyAt).map { Int(Double(($0 + 1) * c.inCount) * (1 + listingFee)) }
+        let nowCost = fresh(i.sell, i.sellAt).map { $0 * c.inCount }
+        let byOrder = orderCost.map { value - $0 }, nowP = nowCost.map { value - $0 }
+        guard max(byOrder ?? 0, nowP ?? 0) > 0 else { return nil }
+        return Converted(c: c, value: value, sellNow: instant.map { $0 >= (listed ?? 0) } ?? false, orderCost: orderCost, byOrder: byOrder, nowCost: nowCost, now: nowP)
+    }
+
+    // MARK: farming
+
+    struct Advice { let raw: String; let rawPrice: Int?; let rawCity: String?; let plain: Int?; let focus: Int?; let perFocus: Double?; let soldIn: String?; let verdict: String }
+    /// Refining without focus is worth the trip and the clicks from this much per craft (owner, 2026-11-29).
+    static let refineWorth = 150
+    /// Focus on refining beats island watering (15-20 silver per focus) only from about here.
+    static let focusWorth = 10.0
+
+    /// Silver per raw unit that refining adds over selling the raw unit to the best buy order.
+    static func advise(_ r: Recipe, cells: (String, String) -> MarketPane.Cell, cities: [String], bonus: String, tax: Double, stationPrice: Int, now: Date) -> Advice? {
+        let day: TimeInterval = 86_400
+        func bestBuy(_ id: String) -> (Int, String)? {
+            cities.compactMap { c -> (Int, String)? in
+                let x = cells(id, c)
+                guard let b = x.buy, let at = x.buyAt, now.timeIntervalSince(at) <= day else { return nil }
+                return (b, c)
+            }.max { $0.0 < $1.0 }
+        }
+        let raw = bestBuy(r.raw)
+        var lowerPrice = 0
+        if let l = r.lower, r.lowerCount > 0 {
+            let x = cells(l, bonus)
+            if let s = x.sell, let at = x.sellAt, now.timeIntervalSince(at) <= day { lowerPrice = s } else { lowerPrice = -1 }
+        }
+        guard let rawPrice = raw?.0, let sale = bestBuy(r.refined), lowerPrice >= 0 else {
+            return Advice(raw: r.raw, rawPrice: raw?.0, rawCity: raw?.1, plain: nil, focus: nil, perFocus: nil, soldIn: nil, verdict: "No data")
+        }
+        let (out, soldIn) = sale
+        let station = Double(r.value) * 0.1125 * Double(stationPrice) / 100
+        func perRaw(_ rr: Double) -> Int {
+            let cost = Double(r.rawCount * rawPrice + r.lowerCount * lowerPrice) * (1 - rr)
+            return Int((Double(out) * (1 - tax) - cost - station) / Double(r.rawCount))
+        }
+        let plain = perRaw(returnPlain), focus = perRaw(returnFocus)
+        // what focus adds over the better of selling raw and refining without it.
+        // Check (2026-11-29 prices): T5 fiber 370, T4 cloth 265, T5 cloth 1023, 4% tax -> +37 per raw
+        // (+112 per craft) without focus, 2.5 silver per focus; matches the owner's own refining.
+        let perFocus = Double((focus - max(plain, 0)) * r.rawCount) / Double(r.focus)
+        let verdict = plain * r.rawCount >= refineWorth ? "Refine" : perFocus >= focusWorth ? "Refine with focus" : "Sell raw"
+        return Advice(raw: r.raw, rawPrice: rawPrice, rawCity: raw?.1, plain: plain, focus: focus, perFocus: perFocus, soldIn: soldIn, verdict: verdict)
+    }
+}
