@@ -183,7 +183,7 @@ struct TradePane: View {
                         ForEach(list, id: \.c.input) { x in
                             GridRow {
                                 VStack(alignment: .leading, spacing: 1) {
-                                    itemName(x.c.input, count: x.c.inCount)
+                                    itemName(x.c.input, count: Double(x.c.inCount))
                                     Text(x.c.kind == "salvage" ? "salvage at the repair station" : "combine at the map table").font(.caption).foregroundStyle(Theme.A.muted)
                                 }
                                 .frame(minWidth: 240, alignment: .leading)
@@ -203,14 +203,14 @@ struct TradePane: View {
                 .background(Theme.A.card, in: RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.A.edge))
             }
-            Text("All in one market. By buy order: one silver over the best buy order plus the 2.5% order fee; slower, and others outbid you. Buy now: the cheapest sell order. What you get is sold to the best buy order after \(Int(tax * 100))% tax, or by a sell order (2.5% more fee) when that pays more. Salvage gives 10 runes, souls, relics or shards per artifact, as players report: check one in game first. Hardcore expedition map level 2: 1 Master's Royal Sigil (seen in game). Maps: 5 solo make a group map, 5 group make an Avalonian map, same tier and level.")
+            Text("All in one market. By buy order: one silver over the best buy order plus the 2.5% order fee; slower, and others outbid you. Buy now: the cheapest sell order. What you get is sold to the best buy order after \(Int(tax * 100))% tax, or by a sell order (2.5% more fee) when that pays more. Salvage gives 10 runes, souls, relics or shards per artifact, as players report: check one in game first. Hardcore expedition map level 2: a Master's Royal Sigil only by chance, 4 of 7 in one try, so 0.57 per map. Maps: 5 solo make a group map, 5 group make an Avalonian map, same tier and level.")
                 .font(.caption).foregroundStyle(Theme.A.muted)
         }
     }
 
-    private func itemName(_ id: String, count: Int) -> some View {
+    private func itemName(_ id: String, count: Double) -> some View {
         HStack(spacing: 6) {
-            Text("\(count)×").monospacedDigit().foregroundStyle(Theme.A.muted)
+            Text(count == count.rounded() ? "\(Int(count))×" : String(format: "%.2f×", count)).monospacedDigit().foregroundStyle(Theme.A.muted)
             if !id.hasPrefix("QUESTITEM") { TierBadge(tier: Int(id.dropFirst().prefix(1)), enchant: enchantOf(id)) }
             Text(Trade.name(id)).foregroundStyle(Theme.A.ink)
         }
@@ -381,9 +381,9 @@ enum Trade {
 
     // MARK: salvage & combine
 
-    struct Conversion { let kind: String; let input: String; let inCount: Int; let output: String; let outCount: Int }
+    struct Conversion { let kind: String; let input: String; let inCount: Int; let output: String; let outCount: Double }
     static let conversions: [Conversion] = tsv("convert.tsv").compactMap { f in
-        guard f.count >= 5, let a = Int(f[2]), let b = Int(f[4]) else { return nil }
+        guard f.count >= 5, let a = Int(f[2]), let b = Double(f[4]) else { return nil }
         return Conversion(kind: f[0], input: f[1], inCount: a, output: f[3], outCount: b)
     }
     static let convertIds: [String] = Array(Set(conversions.flatMap { [$0.input, $0.output] })).sorted()
@@ -398,7 +398,7 @@ enum Trade {
         let instant = fresh(o.buy, o.buyAt).map { Double($0) * (1 - tax) }
         let listed = fresh(o.sell, o.sellAt).map { Double($0 - 1) * (1 - tax - listingFee) }
         guard let each = [instant, listed].compactMap({ $0 }).max() else { return nil }
-        let value = Int(each * Double(c.outCount))
+        let value = Int(each * c.outCount)
         let orderCost = fresh(i.buy, i.buyAt).map { Int(Double(($0 + 1) * c.inCount) * (1 + listingFee)) }
         let nowCost = fresh(i.sell, i.sellAt).map { $0 * c.inCount }
         let byOrder = orderCost.map { value - $0 }, nowP = nowCost.map { value - $0 }
