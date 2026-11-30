@@ -3,6 +3,7 @@ against market prices on the Trade page.
 - salvage: an artifact at the repair station gives back part of the runes, souls, relics or
   shards it was made from. ponytail: a fifth of the 50 used to make it (10), the figure players
   report (2026-11-30); not in the game files, check one in game after a patch.
+- salvage, hardcore expedition maps: level 2 -> 1 Master's Royal Sigil (owner, 2026-11-30).
 - combine: 5 solo dungeon maps make 1 group map, 5 group maps make 1 Avalonian (elite) map, per
   tier and map level. Only the D1-D4 maps trade now (the plain ones decayed into them).
 Usage: python3 -I tools/build_convert.py data
@@ -22,6 +23,10 @@ for m in re.finditer(r'<(\w+) uniquename="(T\d_RANDOM_DUNGEON_(?:ELITE_)?TOKEN_D
     src = re.search(r'<craftresource uniquename="(T\d_RANDOM_DUNGEON_(?:SOLO_)?TOKEN_D\d)"[^>]*count="5"', body)
     if src:
         rows.append(f"combine\t{src.group(1)}@{lvl}\t5\t{out}@{lvl}\t1\n")
+# Hardcore expedition maps: a level 2 map (any of the ten) salvages into 1 Master's (T6) Royal
+# Sigil, as the owner saw (2026-11-30, Lumber Lunacy). Other levels: not known yet, left out.
+for fam in sorted(set(re.findall(r'uniquename="QUESTITEM_EXP_TOKEN_D2_T6_EXP_HRD_([A-Z_]+)"', s))):
+    rows.append(f"salvage\tQUESTITEM_EXP_TOKEN_D2_T6_EXP_HRD_{fam}\t1\tQUESTITEM_TOKEN_ROYAL_T6\t1\n")
 assert "salvage\tT4_ARTEFACT_MAIN_SCIMITAR_MORGANA\t1\tT4_RUNE\t10\n" in rows, "artifact data changed"
 assert "combine\tT5_RANDOM_DUNGEON_SOLO_TOKEN_D1@1\t5\tT5_RANDOM_DUNGEON_TOKEN_D1@1\t1\n" in rows, "map data changed"
 open(f"{d}/convert.tsv", "w").write("# kind\tinput\tinput count\toutput\toutput count\n" + "".join(rows))

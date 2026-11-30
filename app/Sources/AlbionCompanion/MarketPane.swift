@@ -187,7 +187,10 @@ enum PublicPrices {
         let host = "https://\(server).albion-online-data.com/api/v2/stats"
         let list = ids.joined(separator: ",").addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
         let locs = cities.joined(separator: ",").addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-        let (d, _) = try await URLSession.shared.data(from: URL(string: "\(host)/prices/\(list).json?locations=\(locs)&qualities=1")!)
+        let (d, resp) = try await URLSession.shared.data(from: URL(string: "\(host)/prices/\(list).json?locations=\(locs)&qualities=1")!)
+        if let code = (resp as? HTTPURLResponse)?.statusCode, code != 200 {
+            throw URLError(.badServerResponse, userInfo: [NSLocalizedDescriptionKey: code == 429 ? "the Albion Data Project says too many requests; it tries again in a few minutes" : "HTTP \(code)"])
+        }
         struct P: Decodable { let item_id: String; let city: String; let sell_price_min: Int; let sell_price_min_date: String; let buy_price_max: Int; let buy_price_max_date: String }
         var book: [Key: Cell] = [:]
         for p in try JSONDecoder().decode([P].self, from: d) {

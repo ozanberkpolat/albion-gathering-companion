@@ -59,7 +59,8 @@ struct TradePane: View {
         .task(id: server + watchRaw + tab + where_) {
             while !Task.isCancelled {
                 await refresh()
-                try? await Task.sleep(for: .seconds(300))
+                // ponytail: the salvage list is ~12 requests; AODP answers 429 to a burst, so slower there
+                try? await Task.sleep(for: .seconds(tab == "convert" ? 900 : 300))
             }
         }
     }
@@ -202,7 +203,7 @@ struct TradePane: View {
                 .background(Theme.A.card, in: RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.A.edge))
             }
-            Text("All in one market. By buy order: one silver over the best buy order plus the 2.5% order fee; slower, and others outbid you. Buy now: the cheapest sell order. What you get is sold to the best buy order after \(Int(tax * 100))% tax, or by a sell order (2.5% more fee) when that pays more. Salvage gives 10 runes, souls, relics or shards per artifact, as players report: check one in game first. Maps: 5 solo make a group map, 5 group make an Avalonian map, same tier and level.")
+            Text("All in one market. By buy order: one silver over the best buy order plus the 2.5% order fee; slower, and others outbid you. Buy now: the cheapest sell order. What you get is sold to the best buy order after \(Int(tax * 100))% tax, or by a sell order (2.5% more fee) when that pays more. Salvage gives 10 runes, souls, relics or shards per artifact, as players report: check one in game first. Hardcore expedition map level 2: 1 Master's Royal Sigil (seen in game). Maps: 5 solo make a group map, 5 group make an Avalonian map, same tier and level.")
                 .font(.caption).foregroundStyle(Theme.A.muted)
         }
     }
@@ -210,9 +211,8 @@ struct TradePane: View {
     private func itemName(_ id: String, count: Int) -> some View {
         HStack(spacing: 6) {
             Text("\(count)×").monospacedDigit().foregroundStyle(Theme.A.muted)
-            TierBadge(tier: Int(id.dropFirst().prefix(1)), enchant: enchantOf(id))
-            Text(ItemCatalog.shared.name(id.split(separator: "@").first.map(String.init).map { $0.replacingOccurrences(of: #"_D\d$"#, with: "_1", options: .regularExpression) } ?? id))
-                .foregroundStyle(Theme.A.ink)
+            if !id.hasPrefix("QUESTITEM") { TierBadge(tier: Int(id.dropFirst().prefix(1)), enchant: enchantOf(id)) }
+            Text(Trade.name(id)).foregroundStyle(Theme.A.ink)
         }
     }
 
@@ -293,6 +293,7 @@ struct TradePane: View {
             for i in stride(from: 0, to: ids.count, by: 60) {
                 let (part, _) = try await PublicPrices.fetch(Array(ids[i..<min(i + 60, ids.count)]), cities: locations, server: server, history: false)
                 b.merge(part) { a, _ in a }
+                try? await Task.sleep(for: .seconds(2))
             }
             book = b
             fetched = Date()
@@ -329,6 +330,18 @@ enum Trade {
     static let recipes: [Recipe] = tsv("recipes.tsv").compactMap { f in
         guard f.count >= 7, let v = Int(f[1]), let n = Int(f[3]), let fo = Int(f[6]) else { return nil }
         return Recipe(refined: f[0], value: v, raw: f[2], rawCount: n, lower: f[4].isEmpty ? nil : f[4], lowerCount: Int(f[5]) ?? 0, focus: fo)
+    }
+
+    /// Display name; the decayed dungeon maps and the hardcore expedition maps have none in items.txt.
+    static func name(_ id: String) -> String {
+        if let r = id.range(of: "QUESTITEM_EXP_TOKEN_D") {
+            let rest = id[r.upperBound...]
+            let level = rest.prefix { $0.isNumber }
+            let place = rest.components(separatedBy: "_EXP_HRD_").last?.split(separator: "_").last.map { $0.capitalized } ?? ""
+            return "Hardcore expedition map (Lvl. \(level)) \(place)"
+        }
+        let base = id.split(separator: "@").first.map(String.init) ?? id
+        return ItemCatalog.shared.name(base.replacingOccurrences(of: #"_D\d$"#, with: "_1", options: .regularExpression))
     }
 
     static func age(_ d: Date) -> String {
