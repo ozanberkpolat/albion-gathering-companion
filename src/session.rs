@@ -658,11 +658,12 @@ impl Session {
         }
     }
 
-    /// Royal city the player stands in (its market counts too).
+    /// City whose market window the player can open: the royal cities and Caerleon (the Black
+    /// Market sits there; market.rs tells its orders apart). Only the live market uses this.
     pub fn city(&self, data: &GameData) -> Option<String> {
         let name = data.zone_name(self.zone.as_ref()?);
         let name = name.trim_end_matches(" Market");
-        crate::prices::CITIES.contains(&name).then(|| name.to_string())
+        (crate::prices::CITIES.contains(&name) || name == "Caerleon").then(|| name.to_string())
     }
 
     /// Where the session's time went: open world, towns (and their markets), instances

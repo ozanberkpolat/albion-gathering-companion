@@ -22,6 +22,9 @@ struct TradePane: View {
     @AppStorage("tradeBudget") private var budgetSet = 0
     @State private var red: Bool?
     @State private var book: [MarketPane.Key: MarketPane.Cell] = [:]
+    @State private var bmBook: [MarketPane.Key: MarketPane.Cell] = [:]
+    @State private var bmFetched: Date?
+    @State private var bmProgress: String?
     @State private var volume: [MarketPane.Key: Int] = [:]
     @State private var fetched: Date?
     @State private var error: String?
@@ -51,19 +54,23 @@ struct TradePane: View {
                 Spacer()
                 if loading { ProgressView().controlSize(.small) }
                 if let fetched { Text("Public data fetched \(fetched.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(Theme.A.muted) }
-                Button("Refresh") { Task { await refresh() } }.disabled(loading)
+                Button("Refresh") { Task { if bm { bmFetched = nil; await sweepBlackMarket() } else { await refresh() } } }.disabled(loading)
             }
             if let error { Text(error).font(.caption).foregroundStyle(Theme.A.bad) }
+            if bm, let bmProgress { Text(bmProgress).font(.caption).foregroundStyle(Theme.A.muted) }
             switch tab {
             case "farm": farming
             case "convert": converting
             default: flipper
             }
         }
-        .task(id: server + watchRaw + tab + where_ + (bm ? "\(bmSeen.count)" : "")) {
-            // ponytail: new Black Market items restart this; wait until the browsing pauses, then one small fetch
-            if bm { try? await Task.sleep(for: .seconds(8)) }
+        .task(id: server + watchRaw + tab + where_) {
             while !Task.isCancelled {
+                if bm {
+                    await sweepBlackMarket()
+                    try? await Task.sleep(for: .seconds(60))
+                    continue
+                }
                 await refresh()
                 // ponytail: salvage is ~12 requests, Black Market ~67; AODP answers 429 to a burst, so slower there
                 try? await Task.sleep(for: .seconds(tab == "flip" ? 300 : 900))
@@ -71,23 +78,20 @@ struct TradePane: View {
         }
     }
 
-    private func cell(_ id: String, _ city: String) -> MarketPane.Cell { PublicPrices.merged(book, view, id, city) }
+    private func cell(_ id: String, _ city: String) -> MarketPane.Cell { PublicPrices.merged(bm ? bmBook : book, view, id, city) }
 
     // MARK: flipper
 
     private var bm: Bool { tab == "bm" }
-    /// Items whose Black Market buy order the game's market window showed: the public data is
-    /// too slow and too rate-limited for the Black Market, so this tab starts from what you saw.
-    private var bmSeen: [String] { Array(Set((view.market ?? []).filter { $0.city == Trade.blackMarket && $0.buy != nil }.map(\.item))).sorted() }
 
     private var flips: [Trade.Flip] {
-        let ids = bm ? bmSeen : Array(Set(Trade.goods.map(\.id) + watch))
+        let ids = bm ? Trade.gearIds : Array(Set(Trade.goods.map(\.id) + watch))
         let locations = bm ? Trade.bmRoute : Self.locations
         let all = ids.flatMap { id in
             Trade.flips(id, kg: Trade.kg[id], cells: Dictionary(uniqueKeysWithValues: locations.map { ($0, cell(id, $0)) }),
                         tax: tax, instant: instant, maxAge: TimeInterval(maxAge * 3600), now: Date())
         }
-        .filter { (bm ? $0.to == Trade.blackMarket && $0.live : includeRed || !$0.red) && $0.buy <= (budget ?? .max) }
+        .filter { (bm ? $0.to == Trade.blackMarket : includeRed || !$0.red) && $0.buy <= (budget ?? .max) }
         switch sort {
         case "roi": return all.sorted { $0.roi > $1.roi }
         case "kg": return all.sorted { ($0.perKg ?? 0) > ($1.perKg ?? 0) }
@@ -136,7 +140,7 @@ struct TradePane: View {
                 .card()
             }
             if list.isEmpty {
-                Text(bm && bmSeen.isEmpty ? "Open the Black Market in Caerleon and browse its Sell tab; the buy orders you see show up here." : book.isEmpty ? "Waiting for prices." : "No flip above zero with prices this fresh. Allow older prices or the red-zone markets.")
+                Text(bm && bmBook.isEmpty ? "Fetching the Black Market from the public data, a part every few seconds; the list fills as it goes." : !bm && book.isEmpty ? "Waiting for prices." : "No flip above zero with prices this fresh. Allow older prices or the red-zone markets.")
                     .foregroundStyle(Theme.A.muted).card()
             } else {
                 ScrollView(.horizontal) {
@@ -170,7 +174,7 @@ struct TradePane: View {
                 .background(Theme.A.card, in: RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.A.edge))
             }
-            Text(bm ? "How to use: in Caerleon, open the Black Market and browse its Sell tab (a category or a search). Every normal-quality buy order the window shows is read live and listed here against Caerleon's cheapest sell order, from the public data or from the Caerleon market window if you browsed it too. Only what fits the silver above, after \(Int(tax * 100))% tax. The plan buys one of each because a Black Market order may be for one item. Its orders fill fast: buy soon after you looked. Sold / day is the Black Market's last full day. Over 300% return is left out." : "Items: every raw and refined resource plus your Market watchlist (add gear there to check it against the Black Market). Profit is per unit after \(Int(tax * 100))% tax\(instant ? "" : " and the 2.5% listing fee"). The public data has no order sizes: the cheapest order may be one unit. Check in game before you carry. Sold / day is the selling market's last full day. Flips over 300% return are left out: nearly always a stale or one-unit order.")
+            Text(bm ? "Every weapon, armor piece, off-hand, bag and cape, T4 to T8 with enchantments, normal quality, that fits the silver above: Caerleon's cheapest sell order against the Black Market's best buy order after \(Int(tax * 100))% tax, from the Albion Data Project (prices other players' data clients uploaded, with their age; the game encrypts its market answers, so this app cannot read them itself). The plan buys one of each because a Black Market order may be for one item. Its orders fill fast: check the Black Market in game before you buy in Caerleon. Sold / day is the Black Market's last full day. Over 300% return is left out." : "Items: every raw and refined resource plus your Market watchlist (add gear there to check it against the Black Market). Profit is per unit after \(Int(tax * 100))% tax\(instant ? "" : " and the 2.5% listing fee"). The public data has no order sizes: the cheapest order may be one unit. Check in game before you carry. Sold / day is the selling market's last full day. Flips over 300% return are left out: nearly always a stale or one-unit order.")
                 .font(.caption).foregroundStyle(Theme.A.muted)
         }
     }
@@ -312,16 +316,48 @@ struct TradePane: View {
 
     // MARK: data
 
+    /// The Black Market list: ~6,700 gear ids in 67 requests. AODP answers 429 to a burst, so one
+    /// request every 6 s, each part shown as it lands, a 429 waits 90 s and tries the same part
+    /// again. A full pass is kept for 30 min (also across tab switches).
+    private func sweepBlackMarket() async {
+        if let at = bmFetched, Date().timeIntervalSince(at) < 1800 { return }
+        let ids = Trade.gearIds
+        loading = true
+        defer { loading = false }
+        var i = 0, misses = 0
+        while i < ids.count, !Task.isCancelled {
+            do {
+                let (part, _) = try await PublicPrices.fetch(Array(ids[i..<min(i + 100, ids.count)]), cities: Trade.bmRoute, server: server, history: false)
+                bmBook.merge(part) { _, new in new }
+                i += 100
+                misses = 0
+                error = nil
+                bmProgress = "Black Market: \(min(i, ids.count) * 100 / ids.count)% of the gear fetched"
+                try? await Task.sleep(for: .seconds(6))
+            } catch {
+                misses += 1
+                guard misses < 4 else { self.error = "Public prices could not be fetched: \(error.localizedDescription)"; return }
+                bmProgress = "Black Market: the Albion Data Project asks to slow down, trying again in 90 s (\(i * 100 / ids.count)% fetched)"
+                try? await Task.sleep(for: .seconds(90))
+            }
+        }
+        guard !Task.isCancelled else { return }
+        bmFetched = Date()
+        bmProgress = nil
+        let top = Array(Set(flips.prefix(60).map(\.item))).sorted()
+        if !top.isEmpty, let r = try? await PublicPrices.fetch(top, cities: Trade.bmRoute, server: server) { volume = r.1 }
+    }
+
     private func refresh() async {
         loading = true
         defer { loading = false }
         let convert = tab == "convert"
-        let ids = convert ? Trade.convertIds : bm ? bmSeen : Array(Set(Trade.goods.map(\.id) + watch)).sorted()
-        let locations = convert ? [where_] : bm ? Trade.bmRoute : Self.locations
-        let step = bm ? 100 : 60
+        let ids = convert ? Trade.convertIds : Array(Set(Trade.goods.map(\.id) + watch)).sorted()
+        let locations = convert ? [where_] : Self.locations
+        let step = 60
         var b: [MarketPane.Key: MarketPane.Cell] = [:]
         do {
-            // ponytail: 60-100 ids per request keeps the URL near 2 KB; AODP answers 429 to more than a few in a row
+            // ponytail: 60 ids per request keeps the URL short
             for i in stride(from: 0, to: ids.count, by: step) {
                 let (part, _) = try await PublicPrices.fetch(Array(ids[i..<min(i + step, ids.count)]), cities: locations, server: server, history: false)
                 b.merge(part) { a, _ in a }
@@ -348,6 +384,11 @@ enum Trade {
     static let bonusCity = ["FIBER": "Lymhurst", "HIDE": "Martlock", "WOOD": "Fort Sterling", "ORE": "Thetford", "ROCK": "Bridgewatch"]
     static let returnPlain = 0.367, returnFocus = 0.539, listingFee = 0.025
     static let bmRoute = ["Caerleon", blackMarket]
+    /// What the Black Market buys: T4-T8 gear, every enchantment (~6,700 ids). Crests (_BP), banners, tools and skins left out.
+    static let gearIds: [String] = ItemCatalog.shared.items.map(\.id).filter {
+        $0.range(of: #"^T[4-8]_(MAIN|2H|OFF|HEAD|ARMOR|SHOES|BAG|CAPE)"#, options: .regularExpression) != nil
+            && $0.range(of: #"TOOL|_UNIQUE|VANITY|SKIN|AVATAR|FISHINGROD|DEMOLITION|NONTRADABLE|TELLAFRIEND|QUESTITEM|LOOTBAG|ROYAL|_BP(@|$)|ARENA_BANNER"#, options: .regularExpression) == nil
+    }
     /// "T6.2" style label for one id.
     static func ench(_ id: String) -> String { "T\(id.dropFirst().prefix(1)).\(id.split(separator: "@").dropFirst().first ?? "0")" }
 
