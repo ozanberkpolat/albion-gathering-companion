@@ -723,6 +723,7 @@ impl Session {
         let mut t = Today { silver: self.silver_now.map(|s| s.round() as i64), ..Default::default() };
         let mut items: BTreeMap<i64, i64> = BTreeMap::new();
         let mut runs = std::collections::HashSet::new();
+        let mut island_visits: Vec<BTreeMap<i64, i64>> = Vec::new();
         for s in past.iter().chain(std::iter::once(self)).filter(|s| s.last_ts.is_some_and(|l| l >= day_start)) {
             for h in s.harvests.iter().filter(|h| h.ts >= day_start) {
                 *items.entry(h.item).or_default() += h.amount;
@@ -752,6 +753,7 @@ impl Session {
                     let after = next.map_or(s.silver_now, |n| n.silver);
                     let wallet = v.silver.zip(after).map_or(0, |(a, b)| (b - a).round() as i64);
                     t.town_gain += wallet;
+                    if wallet > 0 { t.market_in += wallet } else { t.market_out -= wallet }
                     // the bag on leaving: the next entry's, or the live bag for the visit going on
                     let live = std::ptr::eq(s, self) && next.is_none() && self.inventory.known();
                     let end = next.and_then(|n| n.bag.clone()).or_else(|| live.then(|| self.inventory.contents()));
@@ -771,6 +773,17 @@ impl Session {
                         row.bag = Some(row.bag.unwrap_or(0) + b);
                     }
                 } else if v.zone.starts_with("@ISLAND@") {
+                    let after = next.map_or(s.silver_now, |n| n.silver);
+                    t.island_wallet += v.silver.zip(after).map_or(0, |(a, b)| (b - a).round() as i64);
+                    let live = std::ptr::eq(s, self) && next.is_none() && self.inventory.known();
+                    let bag_end = next.and_then(|n| n.bag.clone()).or_else(|| live.then(|| self.inventory.contents()));
+                    if let (Some(a), Some(b)) = (&v.bag, bag_end) {
+                        let mut island = BTreeMap::new();
+                        for i in a.keys().chain(b.keys()) {
+                            island.insert(*i, b.get(i).copied().unwrap_or(0) - a.get(i).copied().unwrap_or(0));
+                        }
+                        island_visits.push(island);
+                    }
                     t.island_visits += 1;
                     t.island_minutes += ((end - v.from.max(day_start)).max(0.0) / 60.0).round() as u64;
                 } else if v.zone.starts_with("@RANDOMDUNGEON@") {
@@ -779,6 +792,21 @@ impl Session {
             }
         }
         t.runs = runs.len();
+        let mut net: BTreeMap<i64, i64> = BTreeMap::new();
+        for m in &island_visits {
+            for (i, n) in m {
+                *net.entry(*i).or_default() += n;
+            }
+        }
+        for (index, n) in net.into_iter().filter(|(_, n)| *n != 0) {
+            let it = data.items.get(&index);
+            t.island_bag.push(ItemCount {
+                id: it.map_or_else(|| format!("#{index}"), |i| i.id.clone()),
+                name: it.map_or_else(|| format!("item #{index}"), |i| i.name.clone()),
+                tier: it.and_then(|i| i.tier()),
+                count: n,
+            });
+        }
         for (index, n) in &items {
             let it = data.items.get(index);
             if it.and_then(|i| profit::raw(&i.id)).is_some_and(|r| r.kind == resource) {
@@ -1361,6 +1389,14 @@ pub struct Today {
     pub town_visits: Vec<TownDay>,
     pub island_visits: usize,
     pub island_minutes: u64,
+    /// Wallet change on the island today (seeds, animals bought there: negative).
+    pub island_wallet: i64,
+    /// Bag change over the island visits today: harvest in (+), seeds and animals put down (-).
+    pub island_bag: Vec<ItemCount>,
+    /// Town visits that ended with more silver (sales, collected orders) and with less
+    /// (purchases, buy orders, fees), each summed.
+    pub market_in: i64,
+    pub market_out: i64,
     pub runs: usize,
     /// Wallet now.
     pub silver: Option<i64>,

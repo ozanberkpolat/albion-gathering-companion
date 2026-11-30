@@ -61,7 +61,8 @@ struct GameView: Decodable {
     struct Leg: Decodable { let steps: [WalkStep]; let at: Int?; let next: String? }
     struct WalkStep: Decodable { let name: String; let safety: String }
     struct TownDay: Decodable, Hashable { let name: String; let wallet: Int; let bag: Int? }
-    struct Today: Decodable { let units: Int; let town_gain: Int; let banked: Int?; let towns: [String]?; let town_visits: [TownDay]?; let island_visits: Int; let island_minutes: Int; let runs: Int; let silver: Int? }
+    struct Today: Decodable { let units: Int; let town_gain: Int; let banked: Int?; let towns: [String]?; let town_visits: [TownDay]?; let island_visits: Int; let island_minutes: Int; let runs: Int; let silver: Int?
+        let island_wallet: Int?; let island_bag: [Item]?; let market_in: Int?; let market_out: Int? }
     let warning: String?
     let chill_candidates: [ZoneRef]?
     let advice: Advice?
