@@ -211,7 +211,13 @@ fn main() {
                             let zone_before = session.zone.clone();
                             for m in dec.feed(d.server, d.payload) {
                                 dirty |= session.apply(d.ts, &m);
+                                let seen = live.1.len();
                                 if live.apply(&m, session.city(&data).as_deref(), d.ts as i64) {
+                                    if let (Some(dir), true) = (&state_dir, live.1.len() > seen) {
+                                        let mut l: Vec<_> = live.1.iter().cloned().collect();
+                                        l.sort();
+                                        let _ = std::fs::write(dir.join("market-locations.txt"), l.join("\n") + "\n");
+                                    }
                                     if let Some(p) = prices.as_mut() {
                                         live.overlay(p);
                                     }

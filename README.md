@@ -50,7 +50,7 @@ and **live market prices**, in a window next to the game.
 | **Labourer journals** | The most profitable journal tier for your resource, and what your gathering fame would have filled. |
 | **Haul trips** | Kilograms in the bank and how many trips they take at your carry weight. |
 | **Market** | A watchlist of prices in every royal city: sell, instant buy order, units per day. Prices you see in the game's market window show live; the rest come from the Albion Data Project with their age. |
-| **Trade** | Flipper between markets (Black Market included), a farming advisor (sell raw or refine, with or without focus) and salvage & combine checks (artifacts to runes, souls and relics; dungeon maps to higher maps). Nothing is bought or sold for you. |
+| **Trade** | Flipper between markets, a Black Market list built from the buy orders you browse in game (what to buy in Caerleon with the silver you have), a farming advisor (sell raw or refine, with or without focus) and salvage & combine checks (artifacts to runes, souls and relics; dungeon maps to higher maps). Nothing is bought or sold for you. |
 | **Routes** | On haul days, the walk from home to your resource's bonus city: safe (all blue) and, when shorter, fast (through yellow). Trade routes show both too. |
 
 | Your own map | Your bag, priced |

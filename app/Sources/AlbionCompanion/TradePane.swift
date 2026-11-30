@@ -18,6 +18,8 @@ struct TradePane: View {
     @AppStorage("tradeInstant") private var instant = true
     @AppStorage("tradeSort") private var sort = "profit"
     @AppStorage("tradeConvertCity") private var convertCity = ""
+    /// Silver to spend on flips; 0 = the wallet the game last showed.
+    @AppStorage("tradeBudget") private var budgetSet = 0
     @State private var red: Bool?
     @State private var book: [MarketPane.Key: MarketPane.Cell] = [:]
     @State private var volume: [MarketPane.Key: Int] = [:]
@@ -31,6 +33,7 @@ struct TradePane: View {
     private var resource: String { kind.isEmpty ? profileResource : kind }
     /// Salvage & combine: one market, the home city until picked.
     private var where_: String { convertCity.isEmpty ? Profile.current.home : convertCity }
+    private var budget: Int? { budgetSet > 0 ? budgetSet : view.today?.silver }
     private var includeRed: Bool { red ?? (risk == "red") }
     private var watch: [String] { watchRaw.split(separator: ",").map(String.init) }
 
@@ -40,10 +43,11 @@ struct TradePane: View {
                 SectionTitle(text: "Trade")
                 Picker("", selection: $tab) {
                     Text("Flipper").tag("flip")
+                    Text("Black Market").tag("bm")
                     Text("Farming advisor").tag("farm")
                     Text("Salvage & combine").tag("convert")
                 }
-                .pickerStyle(.segmented).frame(width: 420)
+                .pickerStyle(.segmented).frame(width: 540)
                 Spacer()
                 if loading { ProgressView().controlSize(.small) }
                 if let fetched { Text("Public data fetched \(fetched.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(Theme.A.muted) }
@@ -56,11 +60,13 @@ struct TradePane: View {
             default: flipper
             }
         }
-        .task(id: server + watchRaw + tab + where_) {
+        .task(id: server + watchRaw + tab + where_ + (bm ? "\(bmSeen.count)" : "")) {
+            // ponytail: new Black Market items restart this; wait until the browsing pauses, then one small fetch
+            if bm { try? await Task.sleep(for: .seconds(8)) }
             while !Task.isCancelled {
                 await refresh()
-                // ponytail: the salvage list is ~12 requests; AODP answers 429 to a burst, so slower there
-                try? await Task.sleep(for: .seconds(tab == "convert" ? 900 : 300))
+                // ponytail: salvage is ~12 requests, Black Market ~67; AODP answers 429 to a burst, so slower there
+                try? await Task.sleep(for: .seconds(tab == "flip" ? 300 : 900))
             }
         }
     }
@@ -69,13 +75,19 @@ struct TradePane: View {
 
     // MARK: flipper
 
+    private var bm: Bool { tab == "bm" }
+    /// Items whose Black Market buy order the game's market window showed: the public data is
+    /// too slow and too rate-limited for the Black Market, so this tab starts from what you saw.
+    private var bmSeen: [String] { Array(Set((view.market ?? []).filter { $0.city == Trade.blackMarket && $0.buy != nil }.map(\.item))).sorted() }
+
     private var flips: [Trade.Flip] {
-        let ids = Array(Set(Trade.goods.map(\.id) + watch))
+        let ids = bm ? bmSeen : Array(Set(Trade.goods.map(\.id) + watch))
+        let locations = bm ? Trade.bmRoute : Self.locations
         let all = ids.flatMap { id in
-            Trade.flips(id, kg: Trade.kg[id], cells: Dictionary(uniqueKeysWithValues: Self.locations.map { ($0, cell(id, $0)) }),
+            Trade.flips(id, kg: Trade.kg[id], cells: Dictionary(uniqueKeysWithValues: locations.map { ($0, cell(id, $0)) }),
                         tax: tax, instant: instant, maxAge: TimeInterval(maxAge * 3600), now: Date())
         }
-        .filter { includeRed || !$0.red }
+        .filter { (bm ? $0.to == Trade.blackMarket && $0.live : includeRed || !$0.red) && $0.buy <= (budget ?? .max) }
         switch sort {
         case "roi": return all.sorted { $0.roi > $1.roi }
         case "kg": return all.sorted { ($0.perKg ?? 0) > ($1.perKg ?? 0) }
@@ -87,11 +99,13 @@ struct TradePane: View {
         let list = Array(flips.prefix(60))
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 16) {
-                Picker("Sell by", selection: $instant) {
-                    Text("Buy order (instant)").tag(true)
-                    Text("Sell order (wait)").tag(false)
+                if !bm {
+                    Picker("Sell by", selection: $instant) {
+                        Text("Buy order (instant)").tag(true)
+                        Text("Sell order (wait)").tag(false)
+                    }
+                    .frame(width: 260)
                 }
-                .frame(width: 260)
                 Picker("Prices newer than", selection: $maxAge) {
                     ForEach([1, 3, 6, 24], id: \.self) { Text("\($0) h").tag($0) }
                 }
@@ -102,11 +116,27 @@ struct TradePane: View {
                     Text("Silver per 100 kg").tag("kg")
                 }
                 .frame(width: 220)
-                Toggle("Caerleon and Black Market (red zones)", isOn: Binding(get: { includeRed }, set: { red = $0 }))
+                if !bm { Toggle("Caerleon and Black Market (red zones)", isOn: Binding(get: { includeRed }, set: { red = $0 })) }
             }
             .font(.caption)
+            HStack(spacing: 8) {
+                Text("Silver to spend").foregroundStyle(Theme.A.muted)
+                TextField("wallet", value: $budgetSet, format: .number).frame(width: 110).multilineTextAlignment(.trailing)
+                Text(budgetSet > 0 ? "" : budget.map { "= your wallet, \(formatted($0))" } ?? "(the wallet shows once you are in game; 0 = no limit)").foregroundStyle(Theme.A.muted)
+                if budgetSet > 0 { Button("Use wallet") { budgetSet = 0 }.buttonStyle(.link) }
+            }
+            .font(.caption)
+            if bm, let budget, let plan = Optional(Trade.basket(flips, budget: budget)), !plan.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("With \(formatted(budget)) silver: one of each, best return first, \(plan.count) items for \(formatted(plan.reduce(0) { $0 + $1.buy })), about +\(formatted(plan.reduce(0) { $0 + $1.net })) at the Black Market")
+                        .font(.body.weight(.semibold)).foregroundStyle(Theme.A.ink)
+                    Text(plan.prefix(12).map { "\(ItemCatalog.shared.name($0.item)) \(Trade.ench($0.item)) +\(compact($0.net))" }.joined(separator: " · ") + (plan.count > 12 ? " · …" : ""))
+                        .font(.caption).foregroundStyle(Theme.A.muted)
+                }
+                .card()
+            }
             if list.isEmpty {
-                Text(book.isEmpty ? "Waiting for prices." : "No flip above zero with prices this fresh. Allow older prices or the red-zone markets.")
+                Text(bm && bmSeen.isEmpty ? "Open the Black Market in Caerleon and browse its Sell tab; the buy orders you see show up here." : book.isEmpty ? "Waiting for prices." : "No flip above zero with prices this fresh. Allow older prices or the red-zone markets.")
                     .foregroundStyle(Theme.A.muted).card()
             } else {
                 ScrollView(.horizontal) {
@@ -122,10 +152,11 @@ struct TradePane: View {
                                 HStack(spacing: 6) {
                                     TierBadge(tier: Int(f.item.dropFirst().prefix(1)), enchant: enchantOf(f.item))
                                     Text(ItemCatalog.shared.name(f.item)).foregroundStyle(Theme.A.ink)
+                                        .textSelection(.enabled)
                                 }
                                 .frame(minWidth: 200, alignment: .leading)
                                 side(f.from, f.buy, f.buyAt)
-                                side(f.to, f.sell, f.sellAt, red: f.red)
+                                side(f.to, f.sell, f.sellAt, red: f.red, live: f.live)
                                 Text("+" + formatted(f.net)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.A.good)
                                 Text("\(Int(f.roi * 100))%").monospacedDigit().foregroundStyle(Theme.A.ink)
                                 Text(f.perKg.map { compact(Int($0 * 100)) } ?? "–").monospacedDigit().foregroundStyle(Theme.A.muted)
@@ -139,15 +170,15 @@ struct TradePane: View {
                 .background(Theme.A.card, in: RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.A.edge))
             }
-            Text("Items: every raw and refined resource plus your Market watchlist (add gear there to check it against the Black Market). Profit is per unit after \(Int(tax * 100))% tax\(instant ? "" : " and the 2.5% listing fee"). The public data has no order sizes: the cheapest order may be one unit. Check in game before you carry. Sold / day is the selling market's last full day. Flips over 300% return are left out: nearly always a stale or one-unit order.")
+            Text(bm ? "How to use: in Caerleon, open the Black Market and browse its Sell tab (a category or a search). Every normal-quality buy order the window shows is read live and listed here against Caerleon's cheapest sell order, from the public data or from the Caerleon market window if you browsed it too. Only what fits the silver above, after \(Int(tax * 100))% tax. The plan buys one of each because a Black Market order may be for one item. Its orders fill fast: buy soon after you looked. Sold / day is the Black Market's last full day. Over 300% return is left out." : "Items: every raw and refined resource plus your Market watchlist (add gear there to check it against the Black Market). Profit is per unit after \(Int(tax * 100))% tax\(instant ? "" : " and the 2.5% listing fee"). The public data has no order sizes: the cheapest order may be one unit. Check in game before you carry. Sold / day is the selling market's last full day. Flips over 300% return are left out: nearly always a stale or one-unit order.")
                 .font(.caption).foregroundStyle(Theme.A.muted)
         }
     }
 
-    private func side(_ city: String, _ price: Int, _ at: Date, red: Bool = false) -> some View {
+    private func side(_ city: String, _ price: Int, _ at: Date, red: Bool = false, live: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(city).foregroundStyle(red ? Theme.A.bad : Theme.A.ink)
-            Text("\(formatted(price)) · \(Trade.age(at))").font(.caption).monospacedDigit().foregroundStyle(Theme.A.muted)
+            Text("\(formatted(price)) · \(live ? "in game " : "")\(Trade.age(at))").font(.caption).monospacedDigit().foregroundStyle(Theme.A.muted)
         }
     }
 
@@ -285,13 +316,14 @@ struct TradePane: View {
         loading = true
         defer { loading = false }
         let convert = tab == "convert"
-        let ids = convert ? Trade.convertIds : Array(Set(Trade.goods.map(\.id) + watch)).sorted()
-        let locations = convert ? [where_] : Self.locations
+        let ids = convert ? Trade.convertIds : bm ? bmSeen : Array(Set(Trade.goods.map(\.id) + watch)).sorted()
+        let locations = convert ? [where_] : bm ? Trade.bmRoute : Self.locations
+        let step = bm ? 100 : 60
         var b: [MarketPane.Key: MarketPane.Cell] = [:]
         do {
-            // ponytail: 60 ids per request keeps the URL short; 5 requests per refresh, far under AODP's limit
-            for i in stride(from: 0, to: ids.count, by: 60) {
-                let (part, _) = try await PublicPrices.fetch(Array(ids[i..<min(i + 60, ids.count)]), cities: locations, server: server, history: false)
+            // ponytail: 60-100 ids per request keeps the URL near 2 KB; AODP answers 429 to more than a few in a row
+            for i in stride(from: 0, to: ids.count, by: step) {
+                let (part, _) = try await PublicPrices.fetch(Array(ids[i..<min(i + step, ids.count)]), cities: locations, server: server, history: false)
                 b.merge(part) { a, _ in a }
                 try? await Task.sleep(for: .seconds(2))
             }
@@ -299,13 +331,14 @@ struct TradePane: View {
             fetched = Date()
             error = nil
         } catch {
+            book.merge(b) { _, new in new }
             self.error = "Public prices could not be fetched: \(error.localizedDescription)"
             return
         }
         guard !convert else { return }
         // units sold per day, only for the items on top of the list
         let top = Array(Set(flips.prefix(60).map(\.item))).sorted()
-        if !top.isEmpty, let r = try? await PublicPrices.fetch(top, cities: Self.locations, server: server) { volume = r.1 }
+        if !top.isEmpty, let r = try? await PublicPrices.fetch(top, cities: locations, server: server) { volume = r.1 }
     }
 }
 
@@ -314,6 +347,19 @@ enum Trade {
     static let blackMarket = "Black Market"
     static let bonusCity = ["FIBER": "Lymhurst", "HIDE": "Martlock", "WOOD": "Fort Sterling", "ORE": "Thetford", "ROCK": "Bridgewatch"]
     static let returnPlain = 0.367, returnFocus = 0.539, listingFee = 0.025
+    static let bmRoute = ["Caerleon", blackMarket]
+    /// "T6.2" style label for one id.
+    static func ench(_ id: String) -> String { "T\(id.dropFirst().prefix(1)).\(id.split(separator: "@").dropFirst().first ?? "0")" }
+
+    /// What to buy with `budget`: one of each flip, best return first, while the silver lasts.
+    static func basket(_ flips: [Flip], budget: Int) -> [Flip] {
+        var left = budget, out: [Flip] = []
+        for f in flips.sorted(by: { $0.roi > $1.roi }) where f.buy <= left {
+            out.append(f)
+            left -= f.buy
+        }
+        return out
+    }
 
     struct Good { let id: String; let kg: Double }
     struct Recipe { let refined: String; let value: Int; let raw: String; let rawCount: Int; let lower: String?; let lowerCount: Int; let focus: Int
@@ -353,6 +399,8 @@ enum Trade {
 
     struct Flip: Identifiable {
         let item: String, from: String, buy: Int, buyAt: Date, to: String, sell: Int, sellAt: Date, net: Int, roi: Double, perKg: Double?, red: Bool
+        /// The selling price came from the game's market window, not the public data.
+        var live = false
         var id: String { item + from + to }
     }
 
@@ -373,7 +421,7 @@ enum Trade {
                 guard net > 0, net <= 3 * buy else { continue }
                 let red = [from, to].contains { $0 == "Caerleon" || $0 == blackMarket }
                 out.append(Flip(item: item, from: from, buy: buy, buyAt: buyAt, to: to, sell: sell, sellAt: sellAt, net: net,
-                                roi: Double(net) / Double(buy), perKg: kg.map { Double(net) / $0 }, red: red))
+                                roi: Double(net) / Double(buy), perKg: kg.map { Double(net) / $0 }, red: red, live: d.live))
             }
         }
         return out
