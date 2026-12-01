@@ -66,7 +66,10 @@ struct MarketPane: View {
     /// Your open orders in every city, as each city's "My Orders" list last showed them, against
     /// the market now: a sell order above the cheapest one waits behind it.
     @ViewBuilder private var orders: some View {
-        if !mine.isEmpty {
+        if mine.isEmpty {
+            Text("Your orders: none seen yet. Place a sell order, or open My Orders in a city's market once, and they show here for every city.")
+                .foregroundStyle(Theme.A.muted).card()
+        } else {
             let left = mine.filter(\.sell).reduce(0) { $0 + $1.price * $1.amount }
             VStack(alignment: .leading, spacing: 8) {
                 Text("Your orders: \(mine.count), sell orders worth \(formatted(left)) still open").font(.body.weight(.semibold)).foregroundStyle(Theme.A.ink)
