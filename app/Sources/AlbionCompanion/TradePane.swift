@@ -16,7 +16,7 @@ struct TradePane: View {
     @AppStorage("tradeTab") private var tab = "flip"
     @AppStorage("tradeMaxAge") private var maxAge = 3
     @AppStorage("tradeInstant") private var instant = true
-    @AppStorage("tradeSort") private var sort = "profit"
+    @AppStorage("tradeSort") private var sort = "day"
     @AppStorage("tradeConvertCity") private var convertCity = ""
     /// Silver to spend on flips; 0 = the wallet the game last showed.
     @AppStorage("tradeBudget") private var budgetSet = 0
@@ -93,11 +93,21 @@ struct TradePane: View {
         }
         .filter { (bm ? $0.to == Trade.blackMarket : includeRed || !$0.red) && $0.buy <= (budget ?? .max) }
         switch sort {
+        case "day":
+            let v = { (f: Trade.Flip) in f.net * (carry(f) ?? 0) }
+            return all.sorted { (v($0), $0.net) > (v($1), $1.net) }
         case "roi": return all.sorted { $0.roi > $1.roi }
         case "kg": return all.sorted { ($0.perKg ?? 0) > ($1.perKg ?? 0) }
         default: return all.sorted { $0.net > $1.net }
         }
     }
+
+    /// Units the selling market sold on its last full day (fetched for the top items only).
+    private func sold(_ f: Trade.Flip) -> Int? { volume[MarketPane.Key(item: f.item, city: f.to)] }
+    /// ponytail: a fifth of a day's sales, a guess that leaves room for the other sellers; change here if fills say otherwise
+    private func carry(_ f: Trade.Flip) -> Int? { sold(f).map { max(1, $0 / 5) } }
+    /// The items whose daily sales are fetched: best profit per unit first, whatever the sort.
+    private var volumeIds: [String] { Array(Set(flips.sorted { $0.net > $1.net }.prefix(60).map(\.item))).sorted() }
 
     private var flipper: some View {
         let list = Array(flips.prefix(60))
@@ -115,6 +125,7 @@ struct TradePane: View {
                 }
                 .frame(width: 200)
                 Picker("Sort", selection: $sort) {
+                    Text("Profit per day (sells)").tag("day")
                     Text("Profit per unit").tag("profit")
                     Text("Return %").tag("roi")
                     Text("Silver per 100 kg").tag("kg")
@@ -146,7 +157,7 @@ struct TradePane: View {
                 ScrollView(.horizontal) {
                     Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
                         GridRow {
-                            ForEach(["Item", "Buy in", "Sell in", "Profit / unit", "Return", "Per 100 kg", "Sold / day"], id: \.self) {
+                            ForEach(["Item", "Buy in", "Sell in", "Profit / unit", "Return", "Per 100 kg", "Sold / day", "Carry up to", "Profit / day"], id: \.self) {
                                 Text($0).font(.caption.weight(.semibold)).foregroundStyle(Theme.A.muted)
                             }
                         }
@@ -164,7 +175,9 @@ struct TradePane: View {
                                 Text("+" + formatted(f.net)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.A.good)
                                 Text("\(Int(f.roi * 100))%").monospacedDigit().foregroundStyle(Theme.A.ink)
                                 Text(f.perKg.map { compact(Int($0 * 100)) } ?? "–").monospacedDigit().foregroundStyle(Theme.A.muted)
-                                Text(volume[MarketPane.Key(item: f.item, city: f.to)].map { compact($0) } ?? "–").monospacedDigit().foregroundStyle(Theme.A.muted)
+                                Text(sold(f).map { compact($0) } ?? "–").monospacedDigit().foregroundStyle((sold(f) ?? 0) < 5 ? Theme.A.bad : Theme.A.muted)
+                                Text(carry(f).map { compact($0) } ?? "–").monospacedDigit().foregroundStyle(Theme.A.ink)
+                                Text(carry(f).map { "+" + compact($0 * f.net) } ?? "–").monospacedDigit().foregroundStyle(Theme.A.good)
                             }
                             Divider()
                         }
@@ -174,7 +187,7 @@ struct TradePane: View {
                 .background(Theme.A.card, in: RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.A.edge))
             }
-            Text(bm ? "Every weapon, armor piece, off-hand, bag and cape, T4 to T8 with enchantments, normal quality, that fits the silver above: Caerleon's cheapest sell order against the Black Market's best buy order after \(Int(tax * 100))% tax, from the Albion Data Project (prices other players' data clients uploaded, with their age; the game encrypts its market answers, so this app cannot read them itself). The plan buys one of each because a Black Market order may be for one item. Its orders fill fast: check the Black Market in game before you buy in Caerleon. Sold / day is the Black Market's last full day. Over 300% return is left out." : "Items: every raw and refined resource plus your Market watchlist (add gear there to check it against the Black Market). Profit is per unit after \(Int(tax * 100))% tax\(instant ? "" : " and the 2.5% listing fee"). The public data has no order sizes: the cheapest order may be one unit. Check in game before you carry. Sold / day is the selling market's last full day. Flips over 300% return are left out: nearly always a stale or one-unit order.")
+            Text(bm ? "Every weapon, armor piece, off-hand, bag and cape, T4 to T8 with enchantments, normal quality, that fits the silver above: Caerleon's cheapest sell order against the Black Market's best buy order after \(Int(tax * 100))% tax, from the Albion Data Project (prices other players' data clients uploaded, with their age; the game encrypts its market answers, so this app cannot read them itself). The plan buys one of each because a Black Market order may be for one item. Its orders fill fast: check the Black Market in game before you buy in Caerleon. Sold / day is the Black Market's last full day, red under 5. Over 300% return is left out." : "Items: every raw and refined resource plus your Market watchlist (add gear there to check it against the Black Market). Profit is per unit after \(Int(tax * 100))% tax\(instant ? "" : " and the 2.5% listing fee"). The public data has no order sizes: the cheapest order may be one unit. Check in game before you carry. Sold / day is the selling market's last full day, red under 5: what you carry there may stay in your bank. Carry up to is a fifth of that, room for the other sellers; Profit / day is that many sold. Sorting by profit per day puts what really sells first. Flips over 300% return are left out: nearly always a stale or one-unit order.")
                 .font(.caption).foregroundStyle(Theme.A.muted)
         }
     }
@@ -344,7 +357,7 @@ struct TradePane: View {
         guard !Task.isCancelled else { return }
         bmFetched = Date()
         bmProgress = nil
-        let top = Array(Set(flips.prefix(60).map(\.item))).sorted()
+        let top = volumeIds
         if !top.isEmpty, let r = try? await PublicPrices.fetch(top, cities: Trade.bmRoute, server: server) { volume = r.1 }
     }
 
@@ -373,7 +386,7 @@ struct TradePane: View {
         }
         guard !convert else { return }
         // units sold per day, only for the items on top of the list
-        let top = Array(Set(flips.prefix(60).map(\.item))).sorted()
+        let top = volumeIds
         if !top.isEmpty, let r = try? await PublicPrices.fetch(top, cities: locations, server: server) { volume = r.1 }
     }
 }
