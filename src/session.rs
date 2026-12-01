@@ -1148,6 +1148,7 @@ impl Session {
                 }
                 (visits > 0).then(|| zone_summary(data, prices, z, secs, fame, &items, visits))
             }),
+            here_visits: self.zone.as_ref().map_or_else(Vec::new, |z| visit_rows(past.iter().chain(std::iter::once(self)), data, prices, z)),
             bag: None,
             node: self.node_card(data, prices),
             nearby: prices.map_or_else(Vec::new, |p| self.nearby(data, p, past)),
@@ -1531,6 +1532,49 @@ fn value_of(data: &GameData, prices: &Prices, items: &BTreeMap<i64, i64>) -> Opt
 
 /// Like `value_of`, but items without a quote count as 0 (island logs and stone have none):
 /// for totals that should not vanish over one unpriced stack.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct VisitRow {
+    /// Unix seconds of the entry.
+    pub from: i64,
+    pub seconds: u64,
+    pub units: i64,
+    /// Harvest worth at today's best prices (None without prices).
+    pub value: Option<i64>,
+    pub per_hour: Option<i64>,
+    /// The visit going on now.
+    pub live: bool,
+}
+
+/// Each entry into `zone` over the sessions given (oldest first), newest 12 first: from the entry
+/// to the next zone change (or the session's last packet), with what was harvested there meanwhile.
+pub fn visit_rows<'a>(all: impl Iterator<Item = &'a Session>, data: &GameData, prices: Option<&Prices>, zone: &str) -> Vec<VisitRow> {
+    let all: Vec<&Session> = all.collect();
+    let mut out = Vec::new();
+    for (k, s) in all.iter().enumerate() {
+        for (i, v) in s.visits.iter().enumerate().filter(|(_, v)| v.zone == zone) {
+            let next = s.visits.get(i + 1).map(|n| n.from);
+            let end = next.or(s.last_ts).unwrap_or(v.from);
+            let mut items: BTreeMap<i64, i64> = BTreeMap::new();
+            for h in s.harvests.iter().filter(|h| h.zone == zone && h.ts >= v.from && h.ts <= end) {
+                *items.entry(h.item).or_default() += h.amount;
+            }
+            let seconds = (end - v.from).max(0.0);
+            let value = prices.map(|p| value_known(data, p, &items));
+            out.push(VisitRow {
+                from: v.from as i64,
+                seconds: seconds as u64,
+                units: items.values().sum(),
+                value,
+                per_hour: value.filter(|_| seconds >= 120.0).map(|x| (x as f64 * 3600.0 / seconds).round() as i64),
+                live: k + 1 == all.len() && next.is_none(),
+            });
+        }
+    }
+    out.reverse();
+    out.truncate(12);
+    out
+}
+
 fn value_known(data: &GameData, prices: &Prices, items: &BTreeMap<i64, i64>) -> i64 {
     items.iter().filter_map(|(index, n)| Some(prices.best(&data.items.get(index)?.id)?.1.sell_min as i64 * n)).sum()
 }
@@ -1731,6 +1775,8 @@ pub struct View {
     pub zones_summary: Vec<ZoneSummary>,
     /// Earlier sessions in the current zone.
     pub here_before: Option<ZoneSummary>,
+    /// Each entry into the current zone, newest first (the one going on included): time and harvest.
+    pub here_visits: Vec<VisitRow>,
     /// What to do with everything gathered.
     pub bag: Option<Bag>,
     /// Mini map of the current zone with own harvests.
@@ -1811,4 +1857,23 @@ pub struct NearbyZone {
     pub vs_here: Option<f64>,
     /// Own gathered value per hour there, from earlier sessions (3+ minutes spent).
     pub own_per_hour: Option<i64>,
+}
+
+#[cfg(test)]
+mod visit_tests {
+    use super::*;
+
+    #[test]
+    fn one_row_per_entry_with_its_harvest() {
+        let mut s = Session::default();
+        let v = |zone: &str, from: f64| Visit { zone: zone.into(), from, silver: None, bag: None };
+        let h = |ts: f64, amount: i64| Harvest { zone: "SWAMP".into(), x: 0.0, y: 0.0, item: 12, amount, ts };
+        s.visits = vec![v("SWAMP", 0.0), v("TOWN", 600.0), v("SWAMP", 900.0)];
+        s.harvests = vec![h(100.0, 5), h(500.0, 3), h(1000.0, 7)];
+        s.last_ts = Some(1500.0);
+        let r = visit_rows(std::iter::once(&s), &GameData::default(), None, "SWAMP");
+        assert_eq!(r.len(), 2);
+        assert_eq!((r[0].from, r[0].seconds, r[0].units, r[0].live), (900, 600, 7, true));
+        assert_eq!((r[1].seconds, r[1].units, r[1].live), (600, 8, false));
+    }
 }

@@ -16,6 +16,7 @@ struct ZonePane: View {
                         .font(.headline).card(Theme.A.gold.opacity(0.5))
                 }
                 if let h = view.here_before { HistoryCard(summary: h) }
+                if let rows = view.here_visits, !rows.isEmpty { VisitsCard(rows: rows) }
                 if let p = zone.profile {
                     HStack(alignment: .top, spacing: 16) {
                         resources(p).frame(maxWidth: .infinity, alignment: .leading)
@@ -79,6 +80,37 @@ struct HistoryCard: View {
             if let ph = summary.silver_per_hour {
                 Text("~\(compact(ph))/h").font(.title3.bold()).foregroundStyle(Theme.silver)
             }
+        }
+        .card()
+    }
+}
+
+/// Each entry into this zone: when, how long, what the harvest was worth (owner, 2026-12-01).
+struct VisitsCard: View {
+    let rows: [GameView.VisitRow]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle(text: "Your visits here")
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                GridRow {
+                    ForEach(["Entered", "Time", "Gathered", "Worth", "Per hour"], id: \.self) {
+                        Text($0).font(.caption.weight(.semibold)).foregroundStyle(Theme.A.muted)
+                    }
+                }
+                ForEach(rows, id: \.self) { r in
+                    GridRow {
+                        Text(r.live ? "now" : Date(timeIntervalSince1970: TimeInterval(r.from)).formatted(.dateTime.weekday(.abbreviated).hour().minute()))
+                            .foregroundStyle(r.live ? Theme.A.gold : Theme.A.ink)
+                        Text("\(r.seconds / 60) min").monospacedDigit()
+                        Text(formatted(r.units)).monospacedDigit().foregroundStyle(Theme.A.muted)
+                        Text(r.value.map(formatted) ?? "–").monospacedDigit()
+                        Text(r.per_hour.map { compact($0) + "/h" } ?? "–").monospacedDigit().foregroundStyle(Theme.silver)
+                    }
+                    .font(.caption)
+                }
+            }
+            Text("From entering the zone to leaving it, the harvest at today's best royal-city price. Last 12 visits.")
+                .font(.caption).foregroundStyle(Theme.A.muted)
         }
         .card()
     }

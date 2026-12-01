@@ -104,6 +104,8 @@ struct GameView: Decodable {
     let record_armed: Bool?
     let zones_summary: [ZoneSummary]
     let here_before: ZoneSummary?
+    struct VisitRow: Decodable, Hashable { let from: Int; let seconds: Int; let units: Int; let value: Int?; let per_hour: Int?; let live: Bool }
+    let here_visits: [VisitRow]?
     let bag: Bag?
     let map: MapData?
     let bag_source: String
