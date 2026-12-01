@@ -212,7 +212,9 @@ fn main() {
                             let zone_before = session.zone.clone();
                             for m in dec.feed(d.server, d.payload) {
                                 dirty |= session.apply(d.ts, &m);
-                                if my_orders.apply(&m, session.city(&data).as_deref(), d.ts as i64) {
+                                let item = |o: i64| session.inventory.item_of(o).and_then(|i| data.items.get(&i)).map(|it| it.id.clone());
+                                let placed = my_orders.placed(&m, session.city(&data).as_deref(), item, d.ts as i64);
+                                if placed | my_orders.apply(&m, session.city(&data).as_deref(), d.ts as i64) {
                                     if let Some(dir) = &state_dir {
                                         let _ = std::fs::write(dir.join("my-orders.json"), serde_json::to_vec(&my_orders).unwrap_or_default());
                                     }

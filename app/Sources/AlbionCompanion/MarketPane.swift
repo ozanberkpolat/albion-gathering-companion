@@ -92,7 +92,7 @@ struct MarketPane: View {
                         .font(.caption)
                     }
                 }
-                Text("Each city's list is read when you open My Orders in its market (the game shows one city at a time), so Sold counts from the first time the app saw the order. Market now is the cheapest sell order (for a buy order: the best buy order) in that city, live or public with its age; one at your own price may be yours.")
+                Text("A sell order shows here as soon as you place it. Each city's list is read again when you open My Orders in its market (the game shows one city at a time): that fills in Sold and Ends, and drops what sold out or you cancelled. Sold counts from the first time the app saw the order. Market now is the cheapest sell order (for a buy order: the best buy order) in that city, live or public with its age; one at your own price may be yours.")
                     .font(.caption).foregroundStyle(Theme.A.muted)
             }
             .card()

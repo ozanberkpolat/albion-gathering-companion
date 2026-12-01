@@ -201,6 +201,21 @@ impl MyOrders {
         true
     }
 
+    /// A sell order just placed, before any "My Orders" list shows it: filed under an id of its own
+    /// (top bit set), which the next list of that city replaces with the real order. The end date
+    /// is only known from the list.
+    // ponytail: a refused order (no silver for the fee) stays until that city's list is opened
+    pub fn placed(&mut self, m: &Message, city: Option<&str>, item: impl Fn(i64) -> Option<String>, now: i64) -> bool {
+        if m.kind != Kind::Request || m.code != Some(crate::codes::OP_SELL_ORDER) {
+            return false;
+        }
+        let (Some(city), Some(item), Some(price)) = (city, m.int(2).and_then(item), m.int(3)) else { return false };
+        let amount = m.int(1).unwrap_or(1).max(1) as u64;
+        let id = 1 << 63 | (now as u64) << 8 | (self.0.len() as u64 & 0xff);
+        self.0.insert(id, MyOrder { id, item, quality: 1, city: city.into(), sell: true, price: price as u64 / 10_000, amount, placed: amount, expires: String::new(), seen: now });
+        true
+    }
+
     pub fn list(&self) -> Vec<MyOrder> {
         let mut v: Vec<_> = self.0.values().cloned().collect();
         v.sort_by(|a, b| (&a.city, !a.sell, &a.item).cmp(&(&b.city, !b.sell, &b.item)));
@@ -276,6 +291,17 @@ mod tests {
         assert!(o.apply(&m, Some("Martlock"), 30));
         assert_eq!(o.0.len(), 1);
         assert!(!o.apply(&m, None, 30));
+
+        // placing a sell order shows at once, and the city's next list replaces it
+        let mut p = Message { kind: Kind::Request, code: Some(crate::codes::OP_SELL_ORDER), params: Default::default() };
+        for (k, v) in [(0, 8), (1, 1), (2, 1121642), (3, 499_930_000), (4, 720)] {
+            p.params.insert(k, Value::Int(v));
+        }
+        assert!(o.placed(&p, Some("Lymhurst"), |obj| (obj == 1121642).then(|| "T5_MOUNT_OX".into()), 40));
+        assert!(o.0.values().any(|x| x.item == "T5_MOUNT_OX" && x.price == 49_993 && x.amount == 1));
+        m.params.insert(0, Value::Array(vec![mine(1, 599)]));
+        assert!(o.apply(&m, Some("Lymhurst"), 50));
+        assert_eq!(o.0.len(), 1);
     }
 }
 

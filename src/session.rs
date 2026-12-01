@@ -160,6 +160,11 @@ pub struct Inventory {
 }
 
 impl Inventory {
+    /// Item index of an object in the bag, if it was seen.
+    pub fn item_of(&self, object: i64) -> Option<i64> {
+        self.objects.get(&object).map(|x| x.0)
+    }
+
     /// Known once a Join has named the bag.
     pub fn known(&self) -> bool {
         self.container.is_some()

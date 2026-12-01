@@ -8,6 +8,8 @@ pub const OP_JOIN: i64 = 2;
 pub const OP_MOVE: i64 = 22;
 /// The market window's "My Orders" list: an answer per side, orders as JSON strings, in clear.
 pub const OP_MY_ORDERS: i64 = 94;
+/// Place a sell order (request, in clear): 1 amount (1 seen for one item), 2 item object id, 3 price x 10000, 4 hours.
+pub const OP_SELL_ORDER: i64 = 79;
 /// The client's own harvest start (request): param 1 = node object id.
 pub const OP_HARVEST_START: i64 = 52;
 /// Harvestable nodes the client is told about (only ever shown for the node being harvested):
