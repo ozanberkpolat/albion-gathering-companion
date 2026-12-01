@@ -25,9 +25,9 @@ struct BuildsPane: View {
             Build(name: "New build", slots: ["Weapon", "Head", "Armor", "Shoes", "Cape", "Food", "Potion"].map { Slot(slot: $0, item: "", skills: "") }, notes: "")
         }
         /// Metabattle "Dual Swords Open World PvP Build" (corrupted dungeons too), Elder's items
-        /// taken down to 4.1 (same item power as 5.0, cheaper; owner's budget, 2026-12-01).
+        /// taken down to 4.1 (same item power as 5.0, cheaper; owner's budget, 2026-12-01); the weapon is 5.1 (owner bought it the same day, keeps the 4.1 for risky zones).
         static let pve = Build(name: "PvE build", slots: [
-            Slot(slot: "Weapon", item: "T4_2H_DUALSWORD@1", skills: "Q Heroic Strike · W Splitting Slash (Parry Strike up close) · E Spinning Blades · passive Deep Cuts"),
+            Slot(slot: "Weapon", item: "T5_2H_DUALSWORD@1", skills: "Q Heroic Strike · W Splitting Slash (Parry Strike up close) · E Spinning Blades · passive Deep Cuts"),
             Slot(slot: "Head", item: "T4_HEAD_CLOTH_HELL@1", skills: "Purge (strips a fleeing target's buffs) · passive Aggression"),
             Slot(slot: "Armor", item: "T4_ARMOR_LEATHER_SET1@1", skills: "Bloodlust (heal, more with a potion) · passive Balanced Mind"),
             Slot(slot: "Shoes", item: "T5_SHOES_LEATHER_SET1", skills: "a run ability · a defensive passive (Soldier Boots in the source)"),
