@@ -175,6 +175,9 @@ struct GameView: Decodable {
     /// What the game's market window showed (live), newest first.
     struct LiveQuote: Decodable, Hashable { let item: String; let city: String; let sell: Int?; let sell_amount: Int; let buy: Int?; let buy_amount: Int; let seen: Int }
     let market: [LiveQuote]?
+    /// The player's own market orders, by city, from each city's "My Orders" list when last opened.
+    struct MyOrder: Decodable, Hashable, Identifiable { let id: Int; let item: String; let quality: Int; let city: String; let sell: Bool; let price: Int; let amount: Int; let placed: Int; let expires: String; let seen: Int }
+    let my_orders: [MyOrder]?
     let bank_kg: Double?
     /// [focus left, epoch seconds]: the newest the game sent (only when focus changes).
     let focus: [Double]?

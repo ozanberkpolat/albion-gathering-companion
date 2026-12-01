@@ -7,7 +7,7 @@
 use crate::photon::{Kind, Message, Value};
 use crate::prices::{Prices, Quote};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -65,7 +65,8 @@ impl Live {
     /// Takes the orders out of one message, if it carries any. True when something changed.
     pub fn apply(&mut self, m: &Message, city: Option<&str>, now: i64) -> bool {
         let Some(city) = city else { return false };
-        if m.kind != Kind::Response {
+        // the player's own orders carry the same price field: they are not the market's book
+        if m.kind != Kind::Response || m.code == Some(crate::codes::OP_MY_ORDERS) {
             return false;
         }
         let mut sells: HashMap<(String, String), (u64, u64)> = HashMap::new();
@@ -135,6 +136,78 @@ impl Live {
     }
 }
 
+/// One of the player's own orders, from the market window's "My Orders" list (op 94, in clear,
+/// measured 2026-12-01). The list has no location (LocationId is null): the city the player stood in
+/// when it came is the order's city, so a list that showed every city would be filed under one.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MyOrder {
+    pub id: u64,
+    pub item: String,
+    pub quality: u8,
+    pub city: String,
+    /// Sell order (offer); false = buy order (request).
+    pub sell: bool,
+    pub price: u64,
+    /// Units still open, and the most seen open (the order's size, if first seen before anything sold).
+    pub amount: u64,
+    pub placed: u64,
+    /// "2026-12-31T07:22:42", UTC.
+    pub expires: String,
+    /// Epoch seconds of the last look at this city's list.
+    pub seen: i64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Mine {
+    id: u64,
+    item_type_id: String,
+    #[serde(default)]
+    enchantment_level: u8,
+    #[serde(default = "normal")]
+    quality_level: u8,
+    unit_price_silver: u64,
+    amount: u64,
+    auction_type: String,
+    #[serde(default)]
+    expires: String,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct MyOrders(pub BTreeMap<u64, MyOrder>);
+
+impl MyOrders {
+    /// One answer is the whole list of one side (param 2: 1 = sell, 2 = buy) in the city the player
+    /// is in: it replaces that side there, so a filled or cancelled order drops out.
+    pub fn apply(&mut self, m: &Message, city: Option<&str>, now: i64) -> bool {
+        if m.kind != Kind::Response || m.code != Some(crate::codes::OP_MY_ORDERS) {
+            return false;
+        }
+        let (Some(city), Some(Value::Array(a))) = (city, m.params.get(&0)) else { return false };
+        let sell = match m.int(2) {
+            Some(1) => true,
+            Some(2) => false,
+            _ => return false,
+        };
+        let old: BTreeMap<u64, MyOrder> = std::mem::take(&mut self.0);
+        let (gone, keep): (BTreeMap<_, _>, BTreeMap<_, _>) = old.into_iter().partition(|(_, o)| o.city == city && o.sell == sell);
+        self.0 = keep;
+        for o in a.iter().filter_map(Value::str).filter_map(|s| serde_json::from_str::<Mine>(s).ok()) {
+            let item = if o.enchantment_level > 0 { format!("{}@{}", o.item_type_id, o.enchantment_level) } else { o.item_type_id };
+            let placed = gone.get(&o.id).map_or(o.amount, |p| p.placed.max(o.amount));
+            let sell = o.auction_type == "offer";
+            self.0.insert(o.id, MyOrder { id: o.id, item, quality: o.quality_level, city: city.into(), sell, price: o.unit_price_silver / 10_000, amount: o.amount, placed, expires: o.expires.chars().take(19).collect(), seen: now });
+        }
+        true
+    }
+
+    pub fn list(&self) -> Vec<MyOrder> {
+        let mut v: Vec<_> = self.0.values().cloned().collect();
+        v.sort_by(|a, b| (&a.city, !a.sell, &a.item).cmp(&(&b.city, !b.sell, &b.item)));
+        v
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,4 +252,30 @@ mod tests {
         assert_eq!(p.bids[&("T5_FIBER".into(), "Thetford".into())].sell_min, 378);
         assert_eq!(p.quotes[&("T4_FIBER_LEVEL1@1".into(), "Thetford".into())].sell_min, 999, "fetched newer than live: kept");
     }
+
+    #[test]
+    fn my_orders_replace_one_side_in_one_city() {
+        let mine = |id: u64, n: u64| Value::Str(format!(r#"{{"Id":{id},"ItemTypeId":"T4_FIBER","LocationId":null,"QualityLevel":1,"EnchantmentLevel":0,"UnitPriceSilver":1150000,"Amount":{n},"AuctionType":"offer","Expires":"2026-12-31T07:22:42.211984","SellerName":"x"}}"#));
+        let mut m = Message { kind: Kind::Response, code: Some(crate::codes::OP_MY_ORDERS), params: Default::default() };
+        m.params.insert(0, Value::Array(vec![mine(1, 999), mine(2, 809)]));
+        m.params.insert(2, Value::Int(1));
+        let mut o = MyOrders::default();
+        assert!(o.apply(&m, Some("Lymhurst"), 10));
+        assert_eq!((o.0[&1].price, o.0[&1].amount, o.0[&1].city.as_str(), o.0[&1].expires.as_str()), (115, 999, "Lymhurst", "2026-12-31T07:22:42"));
+        // the market's book does not take the player's own orders
+        assert!(!Live::default().apply(&m, Some("Lymhurst"), 10));
+        // later: 400 of order 1 sold, order 2 filled; the size stays
+        m.params.insert(0, Value::Array(vec![mine(1, 599)]));
+        assert!(o.apply(&m, Some("Lymhurst"), 20));
+        assert_eq!((o.0[&1].amount, o.0[&1].placed, o.0.len()), (599, 999, 1));
+        // the buy side's empty answer and another city leave these alone
+        m.params.insert(0, Value::Array(vec![]));
+        m.params.insert(2, Value::Int(2));
+        assert!(o.apply(&m, Some("Lymhurst"), 30));
+        m.params.insert(2, Value::Int(1));
+        assert!(o.apply(&m, Some("Martlock"), 30));
+        assert_eq!(o.0.len(), 1);
+        assert!(!o.apply(&m, None, 30));
+    }
 }
+

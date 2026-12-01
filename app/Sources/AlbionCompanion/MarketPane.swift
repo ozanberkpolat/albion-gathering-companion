@@ -34,11 +34,12 @@ struct MarketPane: View {
             header
             search
             if let error { Text(error).font(.caption).foregroundStyle(Theme.A.bad) }
+            orders
             table
             Text("Live: what your market window showed, exact. Public: Albion Data Project uploads from other players, with their age. Tap a city to sort by its buy order. Prices are quality normal.")
                 .font(.caption).foregroundStyle(Theme.A.muted)
         }
-        .task(id: watchRaw + server) {
+        .task(id: watchRaw + server + orderIds.joined()) {
             while !Task.isCancelled {
                 await refresh()
                 try? await Task.sleep(for: .seconds(300))
@@ -55,6 +56,57 @@ struct MarketPane: View {
             }
             Button("Refresh") { Task { await refresh() } }
         }
+    }
+
+    // MARK: your orders
+
+    private var mine: [GameView.MyOrder] { view.my_orders ?? [] }
+    private var orderIds: [String] { Array(Set(mine.map(\.item))).sorted() }
+
+    /// Your open orders in every city, as each city's "My Orders" list last showed them, against
+    /// the market now: a sell order above the cheapest one waits behind it.
+    @ViewBuilder private var orders: some View {
+        if !mine.isEmpty {
+            let left = mine.filter(\.sell).reduce(0) { $0 + $1.price * $1.amount }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Your orders: \(mine.count), sell orders worth \(formatted(left)) still open").font(.body.weight(.semibold)).foregroundStyle(Theme.A.ink)
+                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                    GridRow {
+                        ForEach(["City", "Item", "Order", "Sold", "Left worth", "Market now", "Ends", "Checked"], id: \.self) {
+                            Text($0).font(.caption.weight(.semibold)).foregroundStyle(Theme.A.muted)
+                        }
+                    }
+                    ForEach(mine) { o in
+                        let c = PublicPrices.merged(book, view, o.item, o.city)
+                        let ends = PublicPrices.date(o.expires)
+                        GridRow {
+                            Text(o.city).foregroundStyle(Theme.A.ink)
+                            itemLabel(o.item)
+                            Text("\(o.sell ? "Sell" : "Buy") \(formatted(o.price))").monospacedDigit()
+                            Text("\(formatted(o.placed - o.amount)) of \(formatted(o.placed))").monospacedDigit().foregroundStyle(o.placed > o.amount ? Theme.A.good : Theme.A.muted)
+                            Text(formatted(o.price * o.amount)).monospacedDigit()
+                            status(o, c)
+                            Text(ends.map { $0.formatted(.relative(presentation: .named)) } ?? "–").foregroundStyle(Theme.A.muted)
+                            Text(Date(timeIntervalSince1970: TimeInterval(o.seen)).formatted(.relative(presentation: .named))).foregroundStyle(Theme.A.muted)
+                        }
+                        .font(.caption)
+                    }
+                }
+                Text("Each city's list is read when you open My Orders in its market (the game shows one city at a time), so Sold counts from the first time the app saw the order. Market now is the cheapest sell order (for a buy order: the best buy order) in that city, live or public with its age; one at your own price may be yours.")
+                    .font(.caption).foregroundStyle(Theme.A.muted)
+            }
+            .card()
+        }
+    }
+
+    private func status(_ o: GameView.MyOrder, _ c: Cell) -> some View {
+        let best = o.sell ? c.sell : c.buy
+        let (text, color): (String, Color) = switch best {
+        case nil: ("no data", Theme.A.muted)
+        case let p? where o.sell ? p < o.price : p > o.price: ("\(formatted(p)), \(o.sell ? "undercut" : "outbid")", Theme.A.bad)
+        case let p?: ("\(formatted(p)), yours is best", Theme.A.good)
+        }
+        return Text(text).monospacedDigit().foregroundStyle(color)
     }
 
     // MARK: search and watchlist
@@ -167,7 +219,7 @@ struct MarketPane: View {
 
     private func refresh() async {
         do {
-            (book, volume) = try await PublicPrices.fetch(watch, cities: cities, server: server)
+            (book, volume) = try await PublicPrices.fetch(Array(Set(watch + orderIds)).sorted(), cities: cities, server: server)
             fetched = Date()
             error = nil
         } catch {

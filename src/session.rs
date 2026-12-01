@@ -1193,6 +1193,7 @@ impl Session {
             premium_info: None,
             journals: Vec::new(),
             market: Vec::new(),
+            my_orders: Vec::new(),
             today: None,
             walk: None,
             periods: None,
@@ -1754,6 +1755,8 @@ pub struct View {
     pub journals: Vec<crate::journal::Journal>,
     /// Set by the agent: what the game's market window showed, newest first.
     pub market: Vec<crate::market::LiveQuote>,
+    /// Set by the agent: the player's own market orders, by city.
+    pub my_orders: Vec<crate::market::MyOrder>,
     /// Set by the agent (it knows the local day).
     pub today: Option<Today>,
     /// Set by the agent: the Thetford <-> Lymhurst blue walk and where you are on it.
