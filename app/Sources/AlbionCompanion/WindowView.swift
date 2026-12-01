@@ -5,7 +5,7 @@ import SwiftUI
 /// stand in, World the map, Plan every decision, Log what happened. Settings is the macOS
 /// Settings window (Cmd-,). Every case shows in the sidebar: no hand-kept list to forget.
 enum WindowSection: String, CaseIterable, Identifiable {
-    case today, here, world, plan, market, trade, log
+    case today, here, world, plan, market, trade, builds, log
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -15,6 +15,7 @@ enum WindowSection: String, CaseIterable, Identifiable {
         case .plan: "Plan"
         case .market: "Market"
         case .trade: "Trade"
+        case .builds: "My builds"
         case .log: "Log"
         }
     }
@@ -26,6 +27,7 @@ enum WindowSection: String, CaseIterable, Identifiable {
         case .plan: "list.bullet.clipboard"
         case .market: "cart"
         case .trade: "arrow.left.arrow.right"
+        case .builds: "shield.lefthalf.filled"
         case .log: "chart.line.uptrend.xyaxis"
         }
     }
@@ -174,6 +176,7 @@ struct WindowView: View {
                         case .plan: GuidePane(view: v)
                         case .market: MarketPane(view: v)
                         case .trade: TradePane(view: v)
+                        case .builds: BuildsPane()
                         case .log: EarningsPane(view: v, restart: agent.restartSession)
                         }
                     } else {
