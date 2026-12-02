@@ -50,11 +50,10 @@ struct WindowView: View {
         .tint(Theme.A.accent)
         .preferredColorScheme(.light)
         .background(WindowGrabber { w in
-            // the window is made while the app is an accessory (LSUIElement): macOS then leaves
+            // (from the menu-bar-only days, kept: harmless) an accessory app's window is left
             // it out of full screen, so the green button only zooms. Opt it in.
             w.collectionBehavior.insert(.fullScreenPrimary)
             window = w
-            TopDoubleClick.install()
         })
     }
 
@@ -252,41 +251,6 @@ struct WindowGrabber: NSViewRepresentable {
         return v
     }
     func updateNSView(_ nsView: NSView, context: Context) {}
-}
-
-/// Double-click on the top strip of the app window (where a title bar would be) does what macOS
-/// does on a title bar: the window fills the screen on the same desktop, and a second
-/// double-click brings back its size (not a separate full-screen space; that
-/// stays on the sidebar button and Ctrl-Cmd-F). Installed once for the app's life; only our
-/// window (it opted into full screen) is touched. NSWindow.zoom is not used: for a SwiftUI
-/// window it zooms to the content's ideal size, which here is the size it already has, so
-/// nothing moved (owner, 2026-11-28). The frame is set by hand instead.
-enum TopDoubleClick {
-    private static var monitor: Any?
-    private static var saved: NSRect?
-    static func install() {
-        guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { e in
-            // ponytail: one log line per double-click so a "still does nothing" can be checked with `log show --predicate 'process == "AlbionCompanion"' --last 10m | grep TopDoubleClick`
-            if e.clickCount == 2, let w = e.window { NSLog("TopDoubleClick y=%.0f h=%.0f fs=%d", e.locationInWindow.y, w.frame.height, w.collectionBehavior.contains(.fullScreenPrimary) ? 1 : 0) }
-            guard e.clickCount == 2, let w = e.window, w.collectionBehavior.contains(.fullScreenPrimary),
-                  !w.styleMask.contains(.fullScreen), e.locationInWindow.y > w.frame.height - 36 else { return e }
-            toggle(w)
-            return nil
-        }
-    }
-
-    static func toggle(_ w: NSWindow) {
-        guard let screen = w.screen?.visibleFrame else { return }
-        let filled = abs(w.frame.width - screen.width) < 4 && abs(w.frame.height - screen.height) < 4
-        if filled, let s = saved {
-            w.setFrame(s, display: true, animate: true)
-            saved = nil
-        } else {
-            saved = w.frame
-            w.setFrame(screen, display: true, animate: true)
-        }
-    }
 }
 
 /// Where to gather your resource: zones whose main resource it is, within your risk limit.

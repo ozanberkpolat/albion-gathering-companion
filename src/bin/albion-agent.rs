@@ -163,6 +163,8 @@ fn main() {
     let mut prices: Option<Prices> = None;
     let mut live = albioncore::market::Live::default();
     let mut my_orders: albioncore::market::MyOrders = state_dir.as_ref().and_then(|d| serde_json::from_slice(&std::fs::read(d.join("my-orders.json")).ok()?).ok()).unwrap_or_default();
+    // provisional ids once had bit 63 set, which the app cannot decode: move them to bit 62
+    my_orders.0 = std::mem::take(&mut my_orders.0).into_values().map(|mut o| { if o.id >> 63 == 1 { o.id ^= 3 << 62 } (o.id, o) }).collect();
     let mut station_price: u64 = 0;
     let mut premium_gold: u64 = albioncore::premium::DEFAULT_GOLD_COST;
     let mut focus_tier: u8 = 0;

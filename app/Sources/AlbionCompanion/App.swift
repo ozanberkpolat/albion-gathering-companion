@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct AlbionCompanionApp: App {
     @ObservedObject private var agent = Agent.shared
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
     init() {
         registerFonts()
@@ -22,14 +23,13 @@ struct AlbionCompanionApp: App {
         }
         .menuBarExtraStyle(.menu)
 
-        // While the window is open the app shows in the Dock and Cmd-Tab (an LSUIElement app
-        // otherwise has no way back to its window).
+        // A regular Dock app since 2026-12-02 (owner: open it from the Dock); a Dock click with
+        // the window closed opens it (AppDelegate).
         Window("Albion Gathering Companion", id: "window") {
             WindowView()
                 .environmentObject(agent)
-                .frame(minWidth: 980, minHeight: 640)
-                .onAppear { NSApp.setActivationPolicy(.regular) }
-                .onDisappear { NSApp.setActivationPolicy(.accessory) }
+                // no max: the title bar double-click (macOS zoom) then fills the screen, as in brain
+                .frame(minWidth: 980, maxWidth: .infinity, minHeight: 640, maxHeight: .infinity)
         }
         .defaultSize(width: 1200, height: 800)
         .windowStyle(.hiddenTitleBar)
@@ -85,5 +85,13 @@ struct MenuBarLabel: View {
                 openWindow(id: "window")
                 NSApp.activate(ignoringOtherApps: true)
             }
+    }
+}
+
+/// A Dock click while the window is closed opens it.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { NotificationCenter.default.post(name: NotificationRouter.open, object: nil) }
+        return true
     }
 }

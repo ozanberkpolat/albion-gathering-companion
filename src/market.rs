@@ -202,7 +202,7 @@ impl MyOrders {
     }
 
     /// A sell order just placed, before any "My Orders" list shows it: filed under an id of its own
-    /// (top bit set), which the next list of that city replaces with the real order. The end date
+    /// (bit 62 set), which the next list of that city replaces with the real order. The end date
     /// is only known from the list.
     // ponytail: a refused order (no silver for the fee) stays until that city's list is opened
     pub fn placed(&mut self, m: &Message, city: Option<&str>, item: impl Fn(i64) -> Option<String>, now: i64) -> bool {
@@ -211,7 +211,8 @@ impl MyOrders {
         }
         let (Some(city), Some(item), Some(price)) = (city, m.int(2).and_then(item), m.int(3)) else { return false };
         let amount = m.int(1).unwrap_or(1).max(1) as u64;
-        let id = 1 << 63 | (now as u64) << 8 | (self.0.len() as u64 & 0xff);
+        // bit 62, not 63: the app decodes ids as Int (Int64); 1 << 63 froze its window (2026-12-02)
+        let id = 1 << 62 | (now as u64) << 8 | (self.0.len() as u64 & 0xff);
         self.0.insert(id, MyOrder { id, item, quality: 1, city: city.into(), sell: true, price: price as u64 / 10_000, amount, placed: amount, expires: String::new(), seen: now });
         true
     }
@@ -299,6 +300,8 @@ mod tests {
         }
         assert!(o.placed(&p, Some("Lymhurst"), |obj| (obj == 1121642).then(|| "T5_MOUNT_OX".into()), 40));
         assert!(o.0.values().any(|x| x.item == "T5_MOUNT_OX" && x.price == 49_993 && x.amount == 1));
+        // the app decodes ids as Int64
+        assert!(o.0.keys().all(|&id| id <= i64::MAX as u64));
         m.params.insert(0, Value::Array(vec![mine(1, 599)]));
         assert!(o.apply(&m, Some("Lymhurst"), 50));
         assert_eq!(o.0.len(), 1);
